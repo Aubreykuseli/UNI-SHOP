@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNI-SHOP</title>
+<style>
+  :root { color-scheme: light dark; --ink:#142033; --bg:#ffffff; --muted:#566376; --navy:#1E3550; --orange:#FF7A00; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#EEF2F7; --bg:#0E1621; --muted:#A6B2C2; } }
+  body { margin:0; font-family: "Nunito", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 440px; margin: 0 auto; padding: 64px 24px; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  .brand { font-size: 30px; font-weight: 800; margin-bottom: 40px; }
+  .brand span { color: var(--orange); }
+  p { color: var(--muted); line-height: 1.5; }
+  a.btn { display:block; text-align:center; text-decoration:none; font-weight:800; padding:16px; border-radius:12px; margin-top:16px; }
+  a.primary { background: var(--orange); color: var(--navy); }
+  a.secondary { border: 1.5px solid var(--muted); color: var(--ink); }
+  footer { margin-top: 48px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Uni<span>-Shop</span></div>
+  <h1>Open this in the UNI-SHOP app</h1>
+  <p>Buy and sell with students at your campus. If the app is installed this page opens it. Otherwise get it below.</p>
+  <a id="open" class="btn primary" href="#">Open in the app</a>
+  <a class="btn secondary" href="https://play.google.com/store/apps/details?id=com.mtechsystems.unishop">Get it on Google Play</a>
+  <footer>Powered By MTech Systems</footer>
+</main>
+<script>
+  // /l/<id> or /p/<id>  ->  com.mtechsystems.unishop://listing/<id> or ://profile/<id>
+  var parts = location.pathname.split('/').filter(Boolean);
+  var kind = parts[0] === 'p' ? 'profile' : 'listing';
+  var id = parts[1] || '';
+  var deep = 'com.mtechsystems.unishop://' + kind + '/' + encodeURIComponent(id);
+  document.getElementById('open').href = deep;
+</script>
+</body>
+</html>

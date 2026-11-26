@@ -1,0 +1,448 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/services/offline_cache.dart';
+
+/// A listing as shown on cards and lists (from the listing_card database type).
+class Listing {
+  const Listing({
+    required this.id,
+    required this.title,
+    required this.price,
+    required this.currency,
+    required this.negotiable,
+    required this.type,
+    required this.imagePaths,
+    required this.thumbPaths,
+    required this.createdAt,
+    required this.sellerVerified,
+    required this.isFavorite,
+    this.distanceKm,
+    this.sortKey,
+    this.status,
+  });
+
+  final String id;
+  final String title;
+  final num? price;
+  final String currency;
+  final bool negotiable;
+  final String type;
+  final List<String> imagePaths;
+  final List<String> thumbPaths;
+  final DateTime createdAt;
+  final bool sellerVerified;
+  final bool isFavorite;
+  final double? distanceKm;
+  final double? sortKey;
+  final String? status;
+
+  Map<String, dynamic> toMap() => {
+        'id': id, 'title': title, 'price': price, 'currency': currency, 'negotiable': negotiable, 'type': type,
+        'image_paths': imagePaths, 'thumb_paths': thumbPaths, 'created_at': createdAt.toUtc().toIso8601String(),
+        'seller_verified': sellerVerified, 'is_favorite': isFavorite, 'distance_km': distanceKm, 'sort_key': sortKey, 'status': status,
+      };
+
+  factory Listing.fromMap(Map<String, dynamic> m) => Listing(
+        id: m['id'] as String,
+        title: m['title'] as String,
+        price: m['price'] as num?,
+        currency: (m['currency'] as String?) ?? 'MWK',
+        negotiable: (m['negotiable'] as bool?) ?? false,
+        type: (m['type'] as String?) ?? 'product',
+        imagePaths: ((m['image_paths'] as List?) ?? const []).cast<String>(),
+        thumbPaths: ((m['thumb_paths'] as List?) ?? const []).cast<String>(),
+        createdAt: DateTime.parse(m['created_at'] as String).toLocal(),
+        sellerVerified: (m['seller_verified'] as bool?) ?? false,
+        isFavorite: (m['is_favorite'] as bool?) ?? false,
+        distanceKm: (m['distance_km'] as num?)?.toDouble(),
+        sortKey: (m['sort_key'] as num?)?.toDouble(),
+        status: m['status'] as String?,
+      );
+}
+
+enum SortOrder {
+  newest('newest', 'Newest'),
+  priceAsc('price_asc', 'Price: low to high'),
+  priceDesc('price_desc', 'Price: high to low'),
+  popular('popular', 'Most popular'),
+  nearest('nearest', 'Nearest');
+
+  const SortOrder(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+class ListingFilters {
+  const ListingFilters({
+    this.query = '',
+    this.categoryId,
+    this.categoryName,
+    this.collegeId,
+    this.collegeName,
+    this.campusId,
+    this.campusName,
+    this.minPrice,
+    this.maxPrice,
+    this.condition,
+    this.type,
+    this.verifiedOnly = false,
+    this.sort = SortOrder.newest,
+  });
+
+  final String query;
+  final String? categoryId;
+  final String? categoryName;
+  final String? collegeId;
+  final String? collegeName;
+  final String? campusId;
+  final String? campusName;
+  final num? minPrice;
+  final num? maxPrice;
+  final String? condition;
+  final String? type;
+  final bool verifiedOnly;
+  final SortOrder sort;
+
+  ListingFilters copyWith({
+    String? query,
+    Object? categoryId = _keep,
+    Object? categoryName = _keep,
+    Object? collegeId = _keep,
+    Object? collegeName = _keep,
+    Object? campusId = _keep,
+    Object? campusName = _keep,
+    Object? minPrice = _keep,
+    Object? maxPrice = _keep,
+    Object? condition = _keep,
+    Object? type = _keep,
+    bool? verifiedOnly,
+    SortOrder? sort,
+  }) =>
+      ListingFilters(
+        query: query ?? this.query,
+        categoryId: identical(categoryId, _keep) ? this.categoryId : categoryId as String?,
+        categoryName: identical(categoryName, _keep) ? this.categoryName : categoryName as String?,
+        collegeId: identical(collegeId, _keep) ? this.collegeId : collegeId as String?,
+        collegeName: identical(collegeName, _keep) ? this.collegeName : collegeName as String?,
+        campusId: identical(campusId, _keep) ? this.campusId : campusId as String?,
+        campusName: identical(campusName, _keep) ? this.campusName : campusName as String?,
+        minPrice: identical(minPrice, _keep) ? this.minPrice : minPrice as num?,
+        maxPrice: identical(maxPrice, _keep) ? this.maxPrice : maxPrice as num?,
+        condition: identical(condition, _keep) ? this.condition : condition as String?,
+        type: identical(type, _keep) ? this.type : type as String?,
+        verifiedOnly: verifiedOnly ?? this.verifiedOnly,
+        sort: sort ?? this.sort,
+      );
+
+  static const Object _keep = Object();
+
+  /// Number of filters set, not counting the text query.
+  int get activeCount =>
+      [categoryId, collegeId, campusId, minPrice, maxPrice, condition, type].where((e) => e != null).length +
+      (verifiedOnly ? 1 : 0) +
+      (sort != SortOrder.newest ? 1 : 0);
+
+  bool get isEmpty => activeCount == 0 && query.trim().isEmpty;
+}
+
+class ListingDetail {
+  const ListingDetail(this.raw);
+  final Map<String, dynamic> raw;
+
+  String get id => raw['id'] as String;
+  String get type => raw['type'] as String;
+  String get title => raw['title'] as String;
+  String? get description => raw['description'] as String?;
+  num? get price => raw['price'] as num?;
+  bool get negotiable => (raw['negotiable'] as bool?) ?? false;
+  String? get condition => raw['condition'] as String?;
+  String? get pricingModel => raw['pricing_model'] as String?;
+  int? get quantity => raw['quantity'] as int?;
+  String? get availability => raw['availability'] as String?;
+  String get status => raw['status'] as String;
+  DateTime get createdAt => DateTime.parse(raw['created_at'] as String).toLocal();
+  double? get latitude => (raw['latitude'] as num?)?.toDouble();
+  double? get longitude => (raw['longitude'] as num?)?.toDouble();
+  String? get locationLabel => raw['location_label'] as String?;
+  List<String> get imagePaths => ((raw['image_paths'] as List?) ?? const []).cast<String>();
+  List<String> get thumbPaths => ((raw['thumb_paths'] as List?) ?? const []).cast<String>();
+  String? get categoryId => raw['category_id'] as String?;
+  String? get subcategoryId => raw['subcategory_id'] as String?;
+  String? get category => raw['category'] as String?;
+  String? get subcategory => raw['subcategory'] as String?;
+  String? get college => raw['college'] as String?;
+  String? get campus => raw['campus'] as String?;
+  bool get isOwner => (raw['is_owner'] as bool?) ?? false;
+  bool get isFavorite => (raw['is_favorite'] as bool?) ?? false;
+  Map<String, dynamic> get seller => raw['seller'] as Map<String, dynamic>;
+  String get sellerId => seller['id'] as String;
+  String get sellerName => (seller['name'] as String?) ?? 'Seller';
+  bool get sellerVerified => (seller['verified'] as bool?) ?? false;
+  String? get sellerAvatar => seller['avatar_path'] as String?;
+  double get ratingAvg => ((seller['rating_avg'] as num?) ?? 0).toDouble();
+  int get ratingCount => (seller['rating_count'] as int?) ?? 0;
+  DateTime? get sellerJoined =>
+      seller['joined'] == null ? null : DateTime.parse(seller['joined'] as String).toLocal();
+}
+
+class ReviewItem {
+  const ReviewItem({required this.id, required this.reviewerId, required this.rating, this.comment, required this.createdAt, required this.name, required this.verified});
+  final String id;
+  final String reviewerId;
+  final int rating;
+  final String? comment;
+  final DateTime createdAt;
+  final String name;
+  final bool verified;
+
+  factory ReviewItem.fromMap(Map<String, dynamic> m) => ReviewItem(
+        id: m['id'] as String,
+        reviewerId: m['reviewer_id'] as String,
+        rating: m['rating'] as int,
+        comment: m['comment'] as String?,
+        createdAt: DateTime.parse(m['created_at'] as String).toLocal(),
+        name: (m['reviewer_name'] as String?) ?? 'Student',
+        verified: (m['reviewer_verified'] as bool?) ?? false,
+      );
+}
+
+class ListingsRepository {
+  ListingsRepository(this._client);
+  final SupabaseClient _client;
+
+  static const pageSize = 20;
+
+  String imageUrl(String path) => _client.storage.from('listings').getPublicUrl(path);
+
+  Future<List<Listing>> search(
+    ListingFilters f, {
+    Listing? after,
+    double? lat,
+    double? lng,
+    int limit = pageSize,
+    String? owner,
+  }) async {
+    final rows = await _client.rpc('search_listings', params: {
+      'p_query': f.query.trim().isEmpty ? null : f.query.trim(),
+      'p_category': f.categoryId,
+      'p_college': f.collegeId,
+      'p_campus': f.campusId,
+      'p_min_price': f.minPrice,
+      'p_max_price': f.maxPrice,
+      'p_condition': f.condition,
+      'p_type': f.type,
+      'p_verified_only': f.verifiedOnly,
+      'p_sort': f.sort.wire,
+      'p_lat': lat,
+      'p_lng': lng,
+      'p_after_key': after?.sortKey,
+      'p_after_id': after?.id,
+      'p_limit': limit,
+      'p_owner': owner,
+    }) as List;
+    return rows.map((r) => Listing.fromMap(r as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<String>> suggestions(String q) async {
+    final rows = await _client.rpc('search_suggestions', params: {'p_query': q}) as List;
+    return rows.map((e) => e.toString()).toList();
+  }
+
+  Future<ListingDetail?> detail(String id) async {
+    final res = await _client.rpc('get_listing_detail', params: {'p_id': id});
+    return res == null ? null : ListingDetail(Map<String, dynamic>.from(res as Map));
+  }
+
+  Future<List<Listing>> related(String id) async {
+    final rows = await _client.rpc('related_listings', params: {'p_id': id, 'p_limit': 8}) as List;
+    return rows.map((r) => Listing.fromMap(r as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<Listing>> favorites({Listing? after}) async {
+    final rows = await _client.rpc('favorite_listings', params: {
+      'p_after_key': after?.sortKey,
+      'p_after_id': after?.id,
+      'p_limit': pageSize,
+    }) as List;
+    return rows.map((r) => Listing.fromMap(r as Map<String, dynamic>)).toList();
+  }
+
+
+
+  Future<String?> sellerContact(String listingId) async {
+    final res = await _client.rpc('get_seller_contact', params: {'p_listing': listingId});
+    return res as String?;
+  }
+
+  Future<List<ReviewItem>> reviews(String sellerId, {DateTime? after, int limit = 10}) async {
+    final rows = await _client.rpc('seller_reviews', params: {
+      'p_seller': sellerId,
+      'p_after': after?.toUtc().toIso8601String(),
+      'p_limit': limit,
+    }) as List;
+    return rows.map((r) => ReviewItem.fromMap(r as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> submitReview({required String sellerId, required String listingId, required int rating, String? comment}) async {
+    await _client.from('reviews').upsert({
+      'seller_id': sellerId,
+      'reviewer_id': _client.auth.currentUser!.id,
+      'listing_id': listingId,
+      'rating': rating,
+      'comment': (comment ?? '').trim().isEmpty ? null : comment!.trim(),
+    }, onConflict: 'seller_id,reviewer_id');
+  }
+
+  Future<void> report({required String targetType, required String targetId, required String reason, String? details}) async {
+    await _client.from('reports').insert({
+      'reporter_id': _client.auth.currentUser!.id,
+      'target_type': targetType,
+      'target_id': targetId,
+      'reason': reason,
+      'details': (details ?? '').trim().isEmpty ? null : details!.trim(),
+    });
+  }
+
+  /// The owner's own listings, including ones hidden because the plan ended.
+  Future<List<Listing>> mine({Listing? after}) async {
+    var q = _client
+        .from('listings')
+        .select('id, title, price, currency, negotiable, type, image_paths, thumb_paths, created_at, status')
+        .eq('owner_id', _client.auth.currentUser!.id)
+        .neq('status', 'draft');
+    if (after != null) {
+      final ts = after.createdAt.toUtc().toIso8601String();
+      q = q.or('created_at.lt.$ts,and(created_at.eq.$ts,id.lt.${after.id})');
+    }
+    final rows = await q.order('created_at', ascending: false).order('id', ascending: false).limit(pageSize);
+    return rows.map<Listing>((r) => Listing.fromMap({...r, 'seller_verified': false, 'is_favorite': false})).toList();
+  }
+
+  /// Applies an edit to a published listing (the owner only; RLS enforces it).
+  Future<void> update(String id, Map<String, dynamic> values) async {
+    await _client.from('listings').update(values).eq('id', id);
+  }
+
+  Future<void> removeFiles(List<String> paths) async {
+    if (paths.isEmpty) return;
+    try {
+      await _client.storage.from('listings').remove(paths);
+    } catch (_) {/* the cleanup job removes leftovers */}
+  }
+
+  Future<void> setStatus(String id, String status) async {
+    await _client.from('listings').update({'status': status}).eq('id', id);
+  }
+
+  Future<void> delete(String id) async {
+    final row = await _client.from('listings').select('image_paths, thumb_paths').eq('id', id).maybeSingle();
+    await _client.from('listings').delete().eq('id', id);
+    final paths = [
+      ...((row?['image_paths'] as List?) ?? const []).cast<String>(),
+      ...((row?['thumb_paths'] as List?) ?? const []).cast<String>(),
+    ];
+    if (paths.isNotEmpty) {
+      try {
+        await _client.storage.from('listings').remove(paths);
+      } catch (_) {/* the cleanup job removes leftovers */}
+    }
+  }
+}
+
+enum FeedStatus { loading, ready, loadingMore, error }
+
+/// Cursor paginated list state. Give it a loader that returns the page after [last].
+class ListingFeedController extends ChangeNotifier {
+  ListingFeedController(this._loader, {this.cacheKey, this.cache});
+
+  final Future<List<Listing>> Function(Listing? last) _loader;
+
+  /// When set, the first page is saved so the list still opens without a connection.
+  final String? cacheKey;
+  final OfflineCache? cache;
+
+  /// True when the list on screen came from the saved copy, not the server.
+  bool fromCache = false;
+
+  final List<Listing> items = [];
+  FeedStatus status = FeedStatus.loading;
+  bool hasMore = true;
+  int _generation = 0;
+  bool _disposed = false;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> refresh() async {
+    final gen = ++_generation;
+    status = FeedStatus.loading;
+    hasMore = true;
+    _notify();
+    try {
+      final page = await _loader(null);
+      if (gen != _generation) return;
+      items
+        ..clear()
+        ..addAll(page);
+      hasMore = page.length >= ListingsRepository.pageSize;
+      fromCache = false;
+      status = FeedStatus.ready;
+      if (cacheKey != null) cache?.put(cacheKey!, [for (final l in page) l.toMap()]);
+    } catch (e, st) {
+      debugPrint('[feed] refresh failed: ${e.runtimeType}: $e\n$st');
+      if (gen != _generation) return;
+      final saved = cacheKey == null ? null : cache?.list(cacheKey!);
+      if (saved != null && saved.isNotEmpty) {
+        items
+          ..clear()
+          ..addAll(saved.map(Listing.fromMap));
+        hasMore = false;
+        fromCache = true;
+        status = FeedStatus.ready;
+      } else {
+        status = FeedStatus.error;
+      }
+    }
+    _notify();
+  }
+
+  Future<void> loadMore() async {
+    if (!hasMore || status != FeedStatus.ready || items.isEmpty) return;
+    final gen = _generation;
+    status = FeedStatus.loadingMore;
+    _notify();
+    try {
+      final page = await _loader(items.last);
+      if (gen != _generation) return;
+      items.addAll(page);
+      hasMore = page.length >= ListingsRepository.pageSize;
+      status = FeedStatus.ready;
+    } catch (e) {
+      debugPrint('[feed] loadMore failed: ${e.runtimeType}: $e');
+      if (gen != _generation) return;
+      status = FeedStatus.ready; // keep what we have; the next scroll retries
+    }
+    _notify();
+  }
+
+  /// Local update used by the favorite heart so the grid reflects it without a reload.
+  void setFavorite(String id, bool on) {
+    final i = items.indexWhere((l) => l.id == id);
+    if (i < 0) return;
+    final l = items[i];
+    items[i] = Listing(
+      id: l.id, title: l.title, price: l.price, currency: l.currency, negotiable: l.negotiable, type: l.type,
+      imagePaths: l.imagePaths, thumbPaths: l.thumbPaths, createdAt: l.createdAt, sellerVerified: l.sellerVerified,
+      isFavorite: on, distanceKm: l.distanceKm, sortKey: l.sortKey, status: l.status,
+    );
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

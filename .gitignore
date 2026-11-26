@@ -1,0 +1,10 @@
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+google-services.json
+GoogleService-Info.plist
+key.properties
+*.jks
