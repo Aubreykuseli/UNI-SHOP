@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
     log("auth-register", "created", { role });
 
     try {
-      const mail = welcomeEmail(fullName, 7);
+      const mail = welcomeEmail(fullName);
       await sendEmail(email, mail.subject, mail.text, mail.html);
     } catch (e) {
       await captureError("auth-register:welcome-email", e); // never fail sign up over a welcome email

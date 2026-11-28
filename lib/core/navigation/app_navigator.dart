@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/billing/billing_screen.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/listings/listing_detail_screen.dart';
+import '../../features/account/account_standing_screen.dart';
 import '../../features/notifications/notifications_screen.dart';
 import '../../features/profile/presentation/public_profile_screen.dart';
 import '../../features/profile/presentation/verification_screen.dart';
@@ -56,6 +57,8 @@ abstract final class AppNavigator {
         page = const VerificationScreen();
       case 'notifications':
         page = const NotificationsScreen();
+      case 'standing':
+        page = const AccountStandingScreen();
     }
     if (page != null) nav.push(MaterialPageRoute<void>(builder: (_) => page!));
   }

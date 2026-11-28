@@ -8,6 +8,7 @@ import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/ui/icons.dart';
 import '../home/data/listings_repository.dart';
+import '../../core/ui/listing_placeholder.dart';
 
 /// Auto-advancing carousel that pauses on touch, with a tappable thumbnail strip
 /// and a full-screen zoomable viewer.
@@ -56,7 +57,7 @@ class _ListingGalleryState extends State<ListingGallery> {
       placeholder: (_, __) => thumbUrl == null
           ? Container(color: p.surfaceAlt)
           : ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: CachedNetworkImage(imageUrl: thumbUrl, fit: fit)),
-      errorWidget: (_, __, ___) => Container(color: p.surfaceAlt, alignment: Alignment.center, child: AppIcon(AppIcons.image, size: 36, color: p.muted)),
+      errorWidget: (_, __, ___) => const ListingImagePlaceholder(),
     );
   }
 
@@ -72,7 +73,7 @@ class _ListingGalleryState extends State<ListingGallery> {
   Widget build(BuildContext context) {
     final p = context.palette;
     if (widget.images.isEmpty) {
-      return AspectRatio(aspectRatio: 1, child: Container(color: p.surfaceAlt, alignment: Alignment.center, child: AppIcon(AppIcons.image, size: 48, color: p.muted)));
+      return const AspectRatio(aspectRatio: 1, child: ListingImagePlaceholder());
     }
     return Column(
       children: [

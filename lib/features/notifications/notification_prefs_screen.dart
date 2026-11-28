@@ -57,7 +57,7 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
     final prefs = _prefs;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Notification settings', style: context.text.titleLarge),
+        title: Text('Alert settings', style: context.text.titleLarge),
         leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
       ),
       body: SafeArea(
@@ -70,7 +70,7 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
                   : ListView(
                       children: [
                         const SizedBox(height: Space.lg),
-                        _Row('Push notifications', 'Alerts on this phone. In-app notifications still arrive.', prefs.push, (v) => _set(prefs.copyWith(push: v))),
+                        _Row('Push alerts', 'Alerts on this phone. Alerts inside the app still arrive.', prefs.push, (v) => _set(prefs.copyWith(push: v))),
                         const Divider(),
                         _Row('Messages', 'New messages from buyers and sellers.', prefs.messages, (v) => _set(prefs.copyWith(messages: v))),
                         const Divider(),

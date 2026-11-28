@@ -29,6 +29,7 @@ import 'detail_map.dart';
 import 'gallery.dart';
 import 'report_sheet.dart';
 import 'reviews_section.dart';
+import '../../core/services/recently_viewed.dart';
 
 class ListingDetailScreen extends StatefulWidget {
   const ListingDetailScreen({super.key, required this.listingId});
@@ -70,6 +71,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       });
       if (d != null) {
         _analytics.track(d.id, 'view', once: true);
+        RecentlyViewed.record(d).catchError((_) {});
         _repo.related(d.id).then((r) {
           if (mounted) setState(() => _related = r);
         }).catchError((_) {});

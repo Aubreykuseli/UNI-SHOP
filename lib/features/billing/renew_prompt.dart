@@ -5,9 +5,9 @@ import '../../core/ui/buttons.dart';
 import '../../core/ui/icons.dart';
 import 'billing_screen.dart';
 
-/// Shown wherever posting is blocked or listings are hidden because the trial or plan ended.
+/// Shown wherever posting is blocked or listings are hidden because the free listing limit is reached.
 class RenewPrompt extends StatelessWidget {
-  const RenewPrompt({super.key, this.title = 'Your plan has ended', this.message = 'Your listings are hidden from other students and you cannot post until you renew.'});
+  const RenewPrompt({super.key, this.title = 'Free listing limit reached', this.message = 'Free accounts can have 4 live listings, products or services. Choose a plan to post more, or mark a listing as sold or archive it to free a slot.'});
 
   final String title;
   final String message;
@@ -28,7 +28,7 @@ class RenewPrompt extends StatelessWidget {
         Text(message, style: context.text.bodyMedium),
         const SizedBox(height: Space.lg),
         AppButton(
-          label: 'Renew now',
+          label: 'See plans',
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BillingScreen())),
         ),
       ]),

@@ -33,5 +33,6 @@ abstract final class AppConfig {
 
   static const int codeLength = 6;
   static const int resendCooldownSeconds = 60;
-  static const int trialDays = 7;
+  /// Live listings (products and services together) every account can have for free.
+  static const int freeListingLimit = 4;
 }

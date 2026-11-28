@@ -37,13 +37,11 @@ abstract final class Validators {
     return m == null ? null : '+265${m.group(1)}';
   }
 
+  /// No rules and no hint text: the strength meter is the only guidance. An empty field is
+  /// still blocked, shown as a red field without a message.
   static String? password(String? v) {
-    if (v == null || v.isEmpty) return 'Create a password.';
-    if (v.length < 8) return 'Use at least 8 characters.';
-    if (v.length > 72) return 'Use 72 characters or fewer.';
-    if (!RegExp('[a-z]').hasMatch(v)) return 'Add a lowercase letter.';
-    if (!RegExp('[A-Z]').hasMatch(v)) return 'Add an uppercase letter.';
-    if (!RegExp('[0-9]').hasMatch(v)) return 'Add a number.';
+    if (v == null || v.isEmpty) return '';
+    if (v.length > 72) return '';
     return null;
   }
 
@@ -59,7 +57,7 @@ abstract final class Validators {
   }
 
   static String? confirmPassword(String? v, String original) {
-    if (v == null || v.isEmpty) return 'Re-enter your password.';
+    if (v == null || v.isEmpty) return '';
     return v == original ? null : 'Passwords do not match.';
   }
 

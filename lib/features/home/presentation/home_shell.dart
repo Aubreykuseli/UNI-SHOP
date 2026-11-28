@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../core/utils/formatters.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
@@ -12,15 +13,15 @@ import '../../../core/ui/icons.dart';
 import '../../auth/presentation/auth_helpers.dart';
 import '../../auth/presentation/registration/registration_controller.dart';
 import '../../auth/presentation/registration/registration_screen.dart';
-import 'categories_tab.dart';
 import 'home_tab.dart';
 import '../../chat/conversations_screen.dart';
 import '../../notifications/badge_controller.dart';
-import '../../posting/my_listings_screen.dart';
+import '../../listings/listings_tab.dart';
+import '../../notifications/notifications_screen.dart';
 import '../../posting/post_wizard_screen.dart';
 
 /// Bottom navigation on phones, a rail on tablets and landscape.
-/// Guests can browse Home and Categories; the rest asks them to sign in.
+/// Home, Browse, Post, Messages and Alerts. Guests can use Home and Browse; the rest asks them to sign in.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -34,20 +35,21 @@ class _HomeShellState extends State<HomeShell> {
   StreamSubscription<List<ConnectivityResult>>? _sub;
 
   static const _postIndex = 2;
-  static const _listingsIndex = 3;
+  static const _browseIndex = 1;
 
   // (icon, label, needs an account)
   static const _items = [
     (AppIcons.home, 'Home', false),
-    (AppIcons.grid, 'Categories', false),
+    (AppIcons.compass, 'Browse', false),
     (AppIcons.plus, 'Post', true),
-    (AppIcons.store, 'Listings', false),
     (AppIcons.message, 'Messages', true),
+    (AppIcons.bell, 'Alerts', true),
   ];
 
   static const _reasons = {
     2: 'Create an account to post products and services.',
-    4: 'Create an account to message buyers and sellers.',
+    3: 'Create an account to message buyers and sellers.',
+    4: 'Create an account to see your alerts.',
   };
 
   int _listingsEpoch = 0;
@@ -72,14 +74,15 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Widget _badged(int i, Widget icon, AppPalette p) {
-    if (i != 4) return icon;
+    if (i != 3 && i != 4) return icon;
     return ListenableBuilder(
       listenable: locator<BadgeController>(),
       builder: (_, __) {
-        final n = locator<BadgeController>().unreadMessages;
+        final badges = locator<BadgeController>();
+        final n = i == 3 ? badges.unreadMessages : badges.unreadNotifications;
         return Badge(
           isLabelVisible: n > 0,
-          label: Text(n > 99 ? '99+' : '$n'),
+          label: Text(formatCount(n)),
           backgroundColor: p.accent,
           textColor: p.onAccent,
           child: icon,
@@ -90,6 +93,17 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _navIcon(int i, bool selected, AppPalette p) =>
       _badged(i, AppIcon(_items[i].$1, color: selected ? p.link : p.muted, strokeWidth: selected ? 2.3 : 1.8), p);
+
+  Widget _postButton(AppPalette p) => Semantics(
+        label: 'Post a listing',
+        child: Container(
+          width: 56,
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(16)),
+          child: AppIcon(AppIcons.plus, size: 30, color: p.onAccent, strokeWidth: 2.8),
+        ),
+      );
 
   Future<void> _select(int i) async {
     Haptic.tap();
@@ -113,8 +127,8 @@ class _HomeShellState extends State<HomeShell> {
     final posted = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const PostWizardScreen()));
     if (posted == true && mounted) {
       setState(() {
-        _listingsEpoch++; // rebuilds the Listings tab so the new listing shows
-        _index = _listingsIndex;
+        _listingsEpoch++; // rebuilds the Browse tab so the new listing shows at the top
+        _index = _browseIndex;
       });
     }
   }
@@ -128,11 +142,11 @@ class _HomeShellState extends State<HomeShell> {
         // If the person signs out while on a gated tab, fall back to Home.
         final index = (!session.signedIn && _items[_index].$3) ? 0 : _index;
         final pages = [
-          const HomeTab(),
-          const CategoriesTab(),
+          HomeTab(active: index == 0),
+          ListingsTab(key: ValueKey(_listingsEpoch)),
           const SizedBox.shrink(), // Post is an action, see _post
-          PostTab(key: ValueKey(_listingsEpoch)),
-          const ConversationsScreen(),
+          session.signedIn ? const ConversationsScreen() : const SizedBox.shrink(),
+          session.signedIn ? const NotificationsScreen() : const SizedBox.shrink(),
         ];
         final body = Column(
           children: [
@@ -178,7 +192,16 @@ class _HomeShellState extends State<HomeShell> {
                       onDestinationSelected: _select,
                       destinations: [
                         for (var i = 0; i < _items.length; i++)
-                          NavigationRailDestination(icon: _navIcon(i, false, p), selectedIcon: _navIcon(i, true, p), label: Text(_items[i].$2)),
+                          if (i == _postIndex)
+                            // Post is a big label-free button, as in the bottom bar.
+                            NavigationRailDestination(
+                              padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                              icon: _postButton(p),
+                              selectedIcon: _postButton(p),
+                              label: const SizedBox.shrink(),
+                            )
+                          else
+                            NavigationRailDestination(icon: _navIcon(i, false, p), selectedIcon: _navIcon(i, true, p), label: Text(_items[i].$2)),
                       ],
                     ),
                   ),

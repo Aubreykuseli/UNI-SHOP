@@ -25,4 +25,21 @@ void main() {
     expect(timeAgo(DateTime.now().subtract(const Duration(hours: 3))), '3 h ago');
     expect(timeAgo(DateTime.now().subtract(const Duration(days: 2))), '2 d ago');
   });
+
+  test('universal number format', () {
+    expect(formatNumber(1234567), '1,234,567');
+    expect(formatCount(0), '0');
+    expect(formatCount(950), '950');
+    expect(formatCount(1000), '1K');
+    expect(formatCount(1234), '1.2K');
+    expect(formatCount(12500), '13K');
+    expect(formatCount(999999), '1M');
+    expect(formatCount(1500000), '1.5M');
+    expect(countLabel(1, 'product'), '1 product');
+    expect(countLabel(1200, 'service'), '1.2K services');
+    expect(formatDelta(15, 10), '+50%');
+    expect(formatDelta(5, 10), '-50%');
+    expect(formatDelta(3, 0), 'New');
+    expect(formatDelta(0, 0), isNull);
+  });
 }

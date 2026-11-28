@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utils/formatters.dart';
 import '../theme/tokens.dart';
 
 class ChartSeries {
@@ -63,7 +64,7 @@ class _LinePainter extends CustomPainter {
     for (var i = 0; i <= 4; i++) {
       final y = h - h * i / 4;
       canvas.drawLine(Offset(left, y), Offset(size.width, y), gridPaint);
-      _text(canvas, '${(maxV * i / 4).round()}', Offset(0, y - 7), label);
+      _text(canvas, formatCount(maxV * i / 4), Offset(0, y - 7), label);
     }
     if (n == 0) return;
     double x(int i) => left + (n == 1 ? w / 2 : w * i / (n - 1));
@@ -128,7 +129,7 @@ class FunnelChart extends StatelessWidget {
                     children: [
                       Expanded(child: Text(stages[i].$1, style: context.text.labelMedium)),
                       Text(
-                        i == 0 || stages[0].$2 == 0 ? '${stages[i].$2}' : '${stages[i].$2}  (${(stages[i].$2 * 100 / stages[0].$2).round()}%)',
+                        i == 0 || stages[0].$2 == 0 ? formatCount(stages[i].$2) : '${formatCount(stages[i].$2)}  (${(stages[i].$2 * 100 / stages[0].$2).round()}%)',
                         style: context.text.labelMedium,
                       ),
                     ],

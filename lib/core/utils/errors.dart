@@ -20,7 +20,7 @@ const _functionErrors = <String, String>{
   'rate_limited': 'Too many requests. Wait a little while and try again.',
   'cooldown': 'Please wait a minute before requesting another code.',
   'username_taken': 'That username is taken. Try another.',
-  'weak_password': 'Choose a stronger password with 8 or more characters, upper and lower case letters and a number.',
+  'weak_password': 'Choose a stronger password.',
   'invalid_proof': 'Your email verification expired. Verify your email again.',
   'content_not_allowed': 'Some text contains language that is not allowed. Edit it and try again.',
   'invalid_request': 'Some details are missing or not valid. Check them and try again.',
@@ -56,11 +56,24 @@ String friendlyMessage(Object error) {
     final m = error.message.toLowerCase();
     if (m.contains('content_not_allowed')) return _functionErrors['content_not_allowed']!;
     if (m.contains('rate_limited')) return 'You are doing that too fast. Wait a moment and try again.';
-    if (m.contains('recommend_requires_contact')) return 'Chat with this person first, then you can recommend them.';
+    if (m.contains('recommend_requires_contact')) return 'Have a real chat with this person first, with messages from both of you, then you can recommend them.';
     if (m.contains('recommendations_disabled')) return 'This person has turned recommendations off.';
-    if (m.contains('review_requires_contact')) return 'Message the seller first, then you can leave a review.';
+    if (m.contains('review_requires_contact')) return 'Chat with the seller first, with messages from both of you, then you can leave a review.';
     if (m.contains('listing_unavailable')) return 'This listing is no longer available.';
+    if (m.contains('review_locked')) return 'A review cannot be moved to another seller.';
+    if (m.contains('listing_limit')) return 'You have reached the free limit of 4 live listings. Choose a plan to post more, or mark a listing as sold or archive it to free a slot.';
     if (m.contains('own_listing')) return 'This is your own listing.';
+    if (m.contains('linked_account')) return 'This is not available between accounts that look linked, for example accounts on the same phone or with the same number.';
+    if (m.contains('account_suspended')) return 'Your account is suspended. Check your alerts for details and how to appeal.';
+    if (m.contains('deal_requires_chat')) return 'You both need to message each other in the chat before you can mark this as sold to them.';
+    if (m.contains('listing_not_active')) return 'This listing is not on sale right now.';
+    if (m.contains('deal_not_found')) return 'This sale is no longer waiting for a decision.';
+    if (m.contains('review_requires_deal')) return 'You can review a seller after they mark a listing as sold to you and you confirm it.';
+    if (m.contains('already_reviewed')) return 'You already reviewed this purchase.';
+    if (m.contains('review_pair_limit')) return 'You have reached the limit of reviews for this seller.';
+    if (m.contains('duplicate_listing')) return 'You already have a live listing with this title and price.';
+    if (m.contains('plan_required')) return 'Renew your plan to put this listing back on sale.';
+    if (m.contains('appeal_not_available')) return 'This decision cannot be appealed.';
     if (m.contains('blocked') || error.code == '42501') return 'You cannot do that with this person right now.';
     if (m.contains('invalid_media_path')) return 'A photo could not be attached. Remove it and add it again.';
     if (error.code == '23505') {

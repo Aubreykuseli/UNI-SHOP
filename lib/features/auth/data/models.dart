@@ -43,7 +43,6 @@ class Profile {
     this.sellerWhatsapp,
     this.verification = VerificationStatus.notVerified,
     this.profileCompleted = false,
-    this.trialEndsAt,
     this.createdAt,
   });
 
@@ -65,7 +64,6 @@ class Profile {
   final String? sellerWhatsapp;
   final VerificationStatus verification;
   final bool profileCompleted;
-  final DateTime? trialEndsAt;
   final DateTime? createdAt;
 
   bool get isSeller => role == AppRole.seller;
@@ -73,12 +71,6 @@ class Profile {
   String get displayName =>
       (isSeller && (sellerDisplayName ?? '').isNotEmpty ? sellerDisplayName : fullName) ?? username ?? 'Student';
 
-  int? get trialDaysLeft {
-    final end = trialEndsAt;
-    if (end == null) return null;
-    final d = end.difference(DateTime.now()).inHours;
-    return d <= 0 ? 0 : (d / 24).ceil();
-  }
 
   factory Profile.fromMap(Map<String, dynamic> m) {
     final college = m['colleges'] as Map<String, dynamic>?;
@@ -102,7 +94,6 @@ class Profile {
       sellerWhatsapp: m['seller_whatsapp'] as String?,
       verification: VerificationStatus.parse(m['verification_status'] as String?),
       profileCompleted: (m['profile_completed'] as bool?) ?? false,
-      trialEndsAt: m['trial_ends_at'] == null ? null : DateTime.parse(m['trial_ends_at'] as String).toLocal(),
       createdAt: m['created_at'] == null ? null : DateTime.parse(m['created_at'] as String).toLocal(),
     );
   }

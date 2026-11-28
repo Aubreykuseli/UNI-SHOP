@@ -5,10 +5,12 @@ import '../../core/theme/tokens.dart';
 import '../../core/ui/buttons.dart';
 import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
+import '../../core/utils/formatters.dart';
 import '../auth/data/catalog_repository.dart';
 import '../auth/data/models.dart';
 import '../auth/presentation/registration/pickers.dart';
 import '../home/data/listings_repository.dart';
+import '../home/presentation/category_counts.dart';
 
 Future<ListingFilters?> showFiltersSheet(BuildContext context, ListingFilters current) {
   return showModalBottomSheet<ListingFilters>(
@@ -43,7 +45,12 @@ class _FiltersFormState extends State<_FiltersForm> {
 
   Future<void> _pickCategory() async {
     try {
-      final cats = await _catalog.categories();
+      final all0 = await _catalog.categories();
+      // Only categories that have something in them; the chosen one always stays.
+      final counts = await CategoryCounts.load(locator<ListingsRepository>());
+      final cats = counts.total == null
+          ? all0
+          : [for (final c in all0) if ((counts.byCategory[c.id]?.total ?? 0) > 0 || c.id == _f.categoryId) c];
       if (!mounted) return;
       const all = Category(id: '', name: 'All categories', slug: '');
       final picked = await showSearchSheet<Category>(context, title: 'Category', items: [all, ...cats], labelOf: (c) => c.name);
@@ -143,6 +150,35 @@ class _FiltersFormState extends State<_FiltersForm> {
     );
   }
 
+  static const _presets = <(num?, num?)>[
+    (null, null),
+    (null, 10000),
+    (10000, 50000),
+    (50000, 200000),
+    (200000, null),
+  ];
+
+  String _presetLabel((num?, num?) r) {
+    if (r.$1 == null && r.$2 == null) return 'Any price';
+    if (r.$1 == null) return 'Under ${formatNumber(r.$2!)}';
+    if (r.$2 == null) return 'Over ${formatNumber(r.$1!)}';
+    return '${formatNumber(r.$1!)} to ${formatNumber(r.$2!)}';
+  }
+
+  bool _presetSelected((num?, num?) r) {
+    final min = _min.text.trim().isEmpty ? null : num.tryParse(_min.text.trim());
+    final max = _max.text.trim().isEmpty ? null : num.tryParse(_max.text.trim());
+    return min == r.$1 && max == r.$2;
+  }
+
+  void _applyPreset((num?, num?) r) {
+    setState(() {
+      _min.text = r.$1?.toString() ?? '';
+      _max.text = r.$2?.toString() ?? '';
+      _priceError = null;
+    });
+  }
+
   Widget _title(String t) => Padding(padding: const EdgeInsets.only(top: Space.xl, bottom: Space.md), child: Text(t, style: context.text.titleMedium));
 
   @override
@@ -187,6 +223,36 @@ class _FiltersFormState extends State<_FiltersForm> {
                 Expanded(child: TextField(controller: _max, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Highest'))),
               ]),
               if (_priceError != null) Padding(padding: const EdgeInsets.only(top: Space.sm), child: Text(_priceError!, style: context.text.bodySmall?.copyWith(color: p.error, fontWeight: FontWeight.w700))),
+              const SizedBox(height: Space.md),
+              Wrap(spacing: Space.sm, runSpacing: Space.sm, children: [
+                for (final r in _presets)
+                  Semantics(
+                    button: true,
+                    selected: _presetSelected(r),
+                    label: _presetLabel(r),
+                    excludeSemantics: true,
+                    child: InkWell(
+                      borderRadius: Radii.rSm,
+                      onTap: () {
+                        Haptic.toggle();
+                        _applyPreset(r);
+                      },
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                        decoration: BoxDecoration(
+                          borderRadius: Radii.rSm,
+                          color: _presetSelected(r) ? p.primary : Colors.transparent,
+                          border: Border.all(color: _presetSelected(r) ? p.primary : p.border),
+                        ),
+                        child: Text(_presetLabel(r), style: context.text.labelMedium?.copyWith(color: _presetSelected(r) ? p.onPrimary : p.ink)),
+                      ),
+                    ),
+                  ),
+              ]),
+              _title('Posted'),
+              _chips<int>(const [(null, 'Any time'), (1, 'Last 24 hours'), (7, 'Last 7 days'), (30, 'Last 30 days')], _f.postedWithinDays, (v) => setState(() => _f = _f.copyWith(postedWithinDays: v))),
               if (_f.type != 'service') ...[
                 _title('Condition'),
                 _chips<String>(const [(null, 'Any'), ('new', 'New'), ('like_new', 'Like new'), ('used', 'Used'), ('for_parts', 'For parts')], _f.condition, (v) => setState(() => _f = _f.copyWith(condition: v))),
@@ -200,6 +266,16 @@ class _FiltersFormState extends State<_FiltersForm> {
                 onChanged: (v) {
                   Haptic.toggle();
                   setState(() => _f = _f.copyWith(verifiedOnly: v));
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Negotiable price only', style: context.text.titleMedium),
+                subtitle: Text('Only show listings where the seller is open to offers.', style: context.text.bodySmall),
+                value: _f.negotiableOnly,
+                onChanged: (v) {
+                  Haptic.toggle();
+                  setState(() => _f = _f.copyWith(negotiableOnly: v));
                 },
               ),
               const SizedBox(height: Space.xl),

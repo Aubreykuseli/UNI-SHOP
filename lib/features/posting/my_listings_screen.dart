@@ -12,62 +12,24 @@ import '../../core/ui/state_message.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
 import '../analytics/analytics_screen.dart';
-import '../auth/presentation/auth_helpers.dart';
-import '../auth/presentation/registration/registration_controller.dart';
-import '../auth/presentation/registration/registration_screen.dart';
 import '../billing/billing_repository.dart';
 import '../billing/renew_prompt.dart';
+import '../deals/sold_to_sheet.dart';
 import '../home/data/listings_repository.dart';
-import '../home/presentation/top_bar_actions.dart';
 import '../listings/listing_detail_screen.dart';
 import 'post_wizard_screen.dart';
+import '../../core/ui/listing_placeholder.dart';
 
-/// The Post tab. Buyers are offered the seller setup; sellers manage their listings here.
-class PostTab extends StatelessWidget {
-  const PostTab({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: session,
-      builder: (context, _) {
-        final isSeller = session.profile?.isSeller ?? false;
-        if (!session.signedIn) {
-          return SafeArea(
-            child: StateMessage(
-              icon: AppIcons.store,
-              title: 'Your listings live here',
-              message: 'Sign in or create an account to post and manage your listings.',
-              actionLabel: 'Sign in',
-              onAction: () => requireAuth(context, reason: 'Sign in to post and manage your listings.'),
-            ),
-          );
-        }
-        if (!isSeller) {
-          return SafeArea(
-            child: StateMessage(
-              icon: AppIcons.store,
-              title: 'Selling is for seller accounts',
-              message: 'Set up your seller profile to post products and services. You keep your buyer access.',
-              actionLabel: 'Become a seller',
-              onAction: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RegistrationScreen(mode: WizardMode.sellerUpgrade))),
-            ),
-          );
-        }
-        return const _MyListings();
-      },
-    );
-  }
-}
-
-class _MyListings extends StatefulWidget {
-  const _MyListings();
+/// A seller's own listings, opened from the dashboard: filter by status, edit, mark sold,
+/// archive or delete. Browsing everyone's listings is the Browse tab.
+class MyListingsScreen extends StatefulWidget {
+  const MyListingsScreen({super.key});
 
   @override
-  State<_MyListings> createState() => _MyListingsState();
+  State<MyListingsScreen> createState() => _MyListingsState();
 }
 
-class _MyListingsState extends State<_MyListings> {
+class _MyListingsState extends State<MyListingsScreen> {
   final _repo = locator<ListingsRepository>();
   final _scroll = ScrollController();
   late final ListingFeedController _feed = ListingFeedController(
@@ -76,6 +38,7 @@ class _MyListingsState extends State<_MyListings> {
     cache: locator<OfflineCache>(),
   );
   BillingSummary? _billing;
+  String? _statusFilter; // null = all, otherwise active | sold | archived
 
   @override
   void initState() {
@@ -114,7 +77,8 @@ class _MyListingsState extends State<_MyListings> {
     try {
       switch (action) {
         case 'sold':
-          await _repo.setStatus(l.id, 'sold');
+          final sold = await showSoldToSheet(context, l);
+          if (!sold) return;
         case 'archive':
           await _repo.setStatus(l.id, 'archived');
         case 'activate':
@@ -153,21 +117,25 @@ class _MyListingsState extends State<_MyListings> {
     }
   }
 
+  List<Listing> get _visible => _statusFilter == null ? _feed.items : [for (final l in _feed.items) if ((l.status ?? 'active') == _statusFilter) l];
+
+  int _countOf(String? status) => status == null ? _feed.items.length : _feed.items.where((l) => (l.status ?? 'active') == status).length;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final hidden = _billing != null && !_billing!.hasAccess;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Listings', style: context.text.titleLarge),
+        title: Text('My listings', style: context.text.titleLarge),
         centerTitle: false,
+        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
         actions: [
           IconButton(
             tooltip: 'Analytics',
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AnalyticsScreen())),
             icon: AppIcon(AppIcons.chart, color: p.ink),
           ),
-          const TopBarActions(),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -186,25 +154,59 @@ class _MyListingsState extends State<_MyListings> {
         },
         child: ListenableBuilder(
           listenable: _feed,
-          builder: (context, _) => CustomScrollView(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              if (hidden) const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(Space.lg), child: RenewPrompt())),
-              switch (_feed.status) {
-                FeedStatus.loading => SliverList.builder(itemCount: 4, itemBuilder: (_, __) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 84))),
-                FeedStatus.error => SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load your listings', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _feed.refresh)),
-                _ => _feed.items.isEmpty
-                    ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.store, title: 'No listings yet', message: 'Post your first product or service. It takes about two minutes.', actionLabel: 'Create a listing', onAction: _newListing))
-                    : SliverList.separated(
-                        itemCount: _feed.items.length,
-                        separatorBuilder: (_, __) => const Divider(),
-                        itemBuilder: (_, i) => _Row(listing: _feed.items[i], hidden: hidden, onAction: _act),
+          builder: (context, _) {
+            final items = _visible;
+            return CustomScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (hidden) const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(Space.lg), child: RenewPrompt())),
+                if (_feed.status == FeedStatus.ready && _feed.items.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 60,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
+                        children: [
+                          for (final f in const <(String?, String)>[(null, 'All'), ('active', 'Live'), ('sold', 'Sold'), ('archived', 'Archived')])
+                            Padding(
+                              padding: const EdgeInsets.only(right: Space.sm),
+                              child: ChoiceChip(
+                                label: Text('${f.$2}  ${formatCount(_countOf(f.$1))}'),
+                                selected: _statusFilter == f.$1,
+                                showCheckmark: false,
+                                onSelected: (_) {
+                                  Haptic.toggle();
+                                  setState(() => _statusFilter = f.$1);
+                                },
+                                selectedColor: p.primary,
+                                labelStyle: context.text.labelMedium?.copyWith(color: _statusFilter == f.$1 ? p.onPrimary : p.ink),
+                                side: BorderSide(color: _statusFilter == f.$1 ? p.primary : p.border),
+                                shape: RoundedRectangleBorder(borderRadius: Radii.rSm),
+                              ),
+                            ),
+                        ],
                       ),
-              },
-              const SliverToBoxAdapter(child: SizedBox(height: 96)),
-            ],
-          ),
+                    ),
+                  ),
+                switch (_feed.status) {
+                  FeedStatus.loading => SliverList.builder(itemCount: 4, itemBuilder: (_, __) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 84))),
+                  FeedStatus.error => SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load your listings', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _feed.refresh)),
+                  _ => _feed.items.isEmpty
+                      ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.store, title: 'No listings yet', message: 'Post your first product or service. It takes about two minutes.', actionLabel: 'Create a listing', onAction: _newListing))
+                      : items.isEmpty
+                          ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.search, title: 'Nothing here', message: 'You have no listings with this status.', actionLabel: 'Show all', onAction: () => setState(() => _statusFilter = null)))
+                          : SliverList.separated(
+                              itemCount: items.length,
+                              separatorBuilder: (_, __) => const Divider(),
+                              itemBuilder: (_, i) => _Row(listing: items[i], hidden: hidden, onAction: _act),
+                            ),
+                },
+                const SliverToBoxAdapter(child: SizedBox(height: 96)),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -245,7 +247,7 @@ class _Row extends StatelessWidget {
               child: SizedBox(
                 height: 64,
                 width: 64,
-                child: thumb == null ? Container(color: p.surfaceAlt, child: AppIcon(AppIcons.image, color: p.muted)) : CachedNetworkImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => Container(color: p.surfaceAlt)),
+                child: thumb == null ? const ListingImagePlaceholder() : CachedNetworkImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
               ),
             ),
             const SizedBox(width: Space.md),

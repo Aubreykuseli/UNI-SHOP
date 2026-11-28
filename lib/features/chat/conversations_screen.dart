@@ -133,9 +133,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         child: _loading
             ? ListView(children: List.generate(6, (_) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 60))))
             : _error
-                ? ListView(children: [SizedBox(height: 460, child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load messages', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))])
+                ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load messages', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
                 : _items.isEmpty
-                    ? ListView(children: const [SizedBox(height: 460, child: StateMessage(icon: AppIcons.message, title: 'No conversations yet', message: 'Open a listing and tap Message to start talking to the seller.'))])
+                    ? ScrollableCenter(child: StateMessage(icon: AppIcons.message, title: 'No conversations yet', message: 'Open a listing and tap Message to start talking to the seller.'))
                     : ListView.separated(
                         controller: _scroll,
                         // A short notice sits above the list when the saved copy is shown.
@@ -188,7 +188,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                                 margin: const EdgeInsets.only(left: Space.sm),
                                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                                 decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-                                                child: Text('${c.unread}', style: context.text.labelMedium?.copyWith(color: p.onAccent)),
+                                                child: Text(formatCount(c.unread), style: context.text.labelMedium?.copyWith(color: p.onAccent)),
                                               ),
                                           ]),
                                         ],

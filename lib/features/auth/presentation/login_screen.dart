@@ -75,8 +75,14 @@ class _LoginScreenState extends State<LoginScreen> with PopOnSignIn<LoginScreen>
     final canPop = Navigator.of(context).canPop();
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Stack(children: [
+          if (canPop)
+            Positioned(
+              top: 0,
+              left: Space.xs,
+              child: IconButton(tooltip: 'Close', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.x, color: p.ink)),
+            ),
+          CenteredScroll(
           child: ContentWidth(
             child: AutofillGroup(
               child: Form(
@@ -84,21 +90,7 @@ class _LoginScreenState extends State<LoginScreen> with PopOnSignIn<LoginScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      height: 48,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: canPop
-                            ? IconButton(
-                                tooltip: 'Close',
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: AppIcon(AppIcons.x, color: p.ink),
-                              )
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(height: Space.md),
-                    const AuthLogo(),
+                    const AuthIcon(AppIcons.lock),
                     const SizedBox(height: Space.xl),
                     const ScreenHeading(
                       'Welcome back',
@@ -123,7 +115,7 @@ class _LoginScreenState extends State<LoginScreen> with PopOnSignIn<LoginScreen>
                       obscure: true,
                       textInputAction: TextInputAction.done,
                       autofillHints: const [AutofillHints.password],
-                      validator: (v) => (v == null || v.isEmpty) ? 'Enter your password.' : null,
+                      validator: (v) => (v == null || v.isEmpty) ? '' : null,
                       onChanged: (v) => _password = v,
                       onSubmitted: (_) => _signIn(),
                       enabled: !_busy,
@@ -194,13 +186,13 @@ class _LoginScreenState extends State<LoginScreen> with PopOnSignIn<LoginScreen>
                           child: const Text('Browse as guest'),
                         ),
                       ),
-                    const SizedBox(height: Space.xl),
                   ],
                 ),
               ),
             ),
           ),
         ),
+        ]),
       ),
     );
   }

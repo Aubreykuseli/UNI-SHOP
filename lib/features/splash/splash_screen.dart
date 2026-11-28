@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/ui/layout.dart';
 import '../../core/ui/powered_by.dart';
 
-/// Always light: the logo artwork has a white background.
+/// Follows the light or dark theme. Shows the transparent logo mark with the app name,
+/// so it reads on both backgrounds.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, required this.onDone});
 
@@ -52,12 +54,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.sizeOf(context).width;
-    final logoWidth = (width * 0.72).clamp(220.0, 380.0);
+    final markHeight = (width * 0.34).clamp(110.0, 190.0);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: p.bg,
         body: SafeArea(
           child: Column(
             children: [
@@ -67,18 +71,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     opacity: _fade,
                     child: ScaleTransition(
                       scale: _scale,
-                      child: Semantics(
-                        label: 'UNI-SHOP',
-                        image: true,
-                        child: Image.asset('assets/images/logo.png', width: logoWidth, fit: BoxFit.contain),
-                      ),
+                      child: BrandLockup(stacked: true, markHeight: markHeight, fontSize: (markHeight * 0.34).clamp(34.0, 60.0)),
                     ),
                   ),
                 ),
               ),
               const Padding(
                 padding: EdgeInsets.only(bottom: Space.xl),
-                child: PoweredBy(mutedColor: Color(0xFF566376), nameColor: Brand.navy),
+                child: PoweredBy(),
               ),
             ],
           ),

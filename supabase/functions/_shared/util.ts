@@ -79,8 +79,8 @@ export async function readBody(req: Request): Promise<Record<string, unknown> | 
 }
 
 export function passwordOk(p: unknown): p is string {
-  return typeof p === "string" && p.length >= 8 && p.length <= 72 &&
-    /[a-z]/.test(p) && /[A-Z]/.test(p) && /[0-9]/.test(p);
+  // No composition rules. 6 is the lowest length Supabase Auth accepts by default.
+  return typeof p === "string" && p.length >= 6 && p.length <= 72;
 }
 
 export function log(fn: string, event: string, meta: Record<string, unknown> = {}) {

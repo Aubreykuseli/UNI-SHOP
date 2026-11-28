@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../core/utils/formatters.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -94,7 +95,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           child: _loading
               ? const Padding(padding: EdgeInsets.all(Space.lg), child: Column(children: [Skeleton(height: 90), SizedBox(height: Space.md), Skeleton(height: 180), SizedBox(height: Space.md), Skeleton(height: 120)]))
               : _error
-                  ? ListView(children: [SizedBox(height: 460, child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load analytics', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))])
+                  ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load analytics', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
                   : ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
@@ -183,14 +184,14 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Semantics(
-      label: '$label: $value',
+      label: '$label: ${formatNumber(value)}',
       child: Container(
         padding: const EdgeInsets.all(Space.lg),
         decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           AppIcon(icon, size: 20, color: p.primary),
           const SizedBox(height: Space.sm),
-          Text('$value', style: context.text.headlineMedium),
+          Text(formatCount(value), style: context.text.headlineMedium),
           Text(label, style: context.text.bodySmall),
         ]),
       ),
@@ -235,8 +236,8 @@ class _ListingStats extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(l['title'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleMedium),
             const SizedBox(height: 2),
-            Text('${n('views')} views  ·  ${n('unique_viewers')} unique  ·  ${n('clicks')} clicks', style: context.text.bodySmall),
-            Text('${n('favorites')} saved  ·  ${n('shares')} shares  ·  ${n('conversations')} chats', style: context.text.bodySmall),
+            Text('${formatCount(n('views'))} views  ·  ${formatCount(n('unique_viewers'))} unique  ·  ${formatCount(n('clicks'))} clicks', style: context.text.bodySmall),
+            Text('${formatCount(n('favorites'))} saved  ·  ${formatCount(n('shares'))} shares  ·  ${formatCount(n('conversations'))} chats', style: context.text.bodySmall),
           ]),
         ),
       ]),

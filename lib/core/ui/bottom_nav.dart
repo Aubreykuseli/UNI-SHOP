@@ -99,15 +99,16 @@ class _NavButton extends StatelessWidget {
 
     Widget icon;
     if (slot.isAction) {
+      // The Post button is a large, label-free rounded button in the brand orange.
       icon = Container(
-        width: 52,
-        height: 34,
+        width: 60,
+        height: 48,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: p.accent,
-          borderRadius: BorderRadius.circular(17),
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: AppIcon(slot.icon, size: 22, color: p.onAccent, strokeWidth: 2.4),
+        child: AppIcon(slot.icon, size: 30, color: p.onAccent, strokeWidth: 2.8),
       );
     } else {
       icon = SizedBox(
@@ -132,31 +133,28 @@ class _NavButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                icon,
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: AnimatedDefaultTextStyle(
-                    duration: fast,
-                    style: context.text.labelMedium!.copyWith(
-                      fontSize: 11.5,
-                      height: 1.1,
-                      color: slot.isAction ? p.ink : color,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        child: slot.isAction
+            ? Center(child: icon)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  icon,
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AnimatedDefaultTextStyle(
+                      duration: fast,
+                      style: context.text.labelMedium!.copyWith(
+                        fontSize: 11.5,
+                        height: 1.1,
+                        color: color,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                      child: Text(slot.label),
                     ),
-                    child: Text(slot.label),
                   ),
-                ),
-              ],
-            ),
-          ],
-        ),
+                ],
+              ),
       ),
     );
   }

@@ -49,6 +49,16 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     super.dispose();
   }
 
+  String _stepIcon(WizardStep s) => switch (s) {
+        WizardStep.details => AppIcons.user,
+        WizardStep.password => AppIcons.lock,
+        WizardStep.verify => AppIcons.mail,
+        WizardStep.university => AppIcons.cap,
+        WizardStep.profile => AppIcons.camera,
+        WizardStep.sellerDetails => AppIcons.store,
+        WizardStep.verification => AppIcons.idCard,
+      };
+
   (String, String?) _heading(WizardStep s) => switch (s) {
         WizardStep.details => widget.mode == WizardMode.social
             ? ('Finish your profile', 'Confirm a few details to start using UNI-SHOP.')
@@ -188,8 +198,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 ),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                child: CenteredScroll(
                   child: ContentWidth(
                     child: AnimatedSwitcher(
                       duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
@@ -208,8 +217,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                         key: ValueKey(step),
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SizedBox(height: Space.lg),
-                          const AuthLogo(height: 96),
+                          AuthIcon(_stepIcon(step)),
                           const SizedBox(height: Space.lg),
                           ScreenHeading(title, centered: true, subtitle: subtitle),
                           const SizedBox(height: Space.xl),
@@ -218,7 +226,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                             const SizedBox(height: Space.lg),
                             InlineNotice(_error!),
                           ],
-                          const SizedBox(height: Space.xl),
                         ],
                       ),
                     ),

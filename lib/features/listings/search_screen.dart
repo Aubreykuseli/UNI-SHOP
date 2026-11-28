@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../core/utils/formatters.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
 import '../home/data/listings_repository.dart';
 import '../home/presentation/listing_grid.dart';
+import '../home/presentation/no_results_suggestions.dart';
 import 'filters_sheet.dart';
 import 'university_filter.dart';
 
@@ -192,7 +194,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-                      child: Text('$count', style: context.text.labelMedium?.copyWith(color: p.onAccent, fontSize: 11)),
+                      child: Text(formatCount(count), style: context.text.labelMedium?.copyWith(color: p.onAccent, fontSize: 11)),
                     ),
                   ),
               ]),
@@ -244,12 +246,23 @@ class _SearchScreenState extends State<SearchScreen> {
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.md),
                                 child: Text(
-                                  '${_feed.items.length}${_feed.hasMore ? '+' : ''} results${_filters.query.isEmpty ? '' : ' for "${_filters.query}"'}',
+                                  '${formatNumber(_feed.items.length)}${_feed.hasMore ? '+' : ''} results${_filters.query.isEmpty ? '' : ' for "${_filters.query}"'}',
                                   style: context.text.bodySmall,
                                 ),
                               ),
                             ),
-                          ListingSlivers(feed: _feed, searching: !_filters.isEmpty, onClearFilters: _clearAll),
+                          ListingSlivers(
+                            feed: _feed,
+                            searching: !_filters.isEmpty,
+                            onClearFilters: _clearAll,
+                            suggestionsFor: NoResultsSuggestions(
+                              query: _filters.query,
+                              onQuery: (t) {
+                                _text.text = t;
+                                _submit(t);
+                              },
+                            ),
+                          ),
                           const SliverToBoxAdapter(child: SizedBox(height: Space.xl)),
                         ],
                       ),

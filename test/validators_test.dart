@@ -17,9 +17,10 @@ void main() {
 
   group('password', () {
     test('enforces rules', () {
-      expect(Validators.password('short'), isNotNull);
-      expect(Validators.password('alllowercase1'), isNotNull);
-      expect(Validators.password('NoNumbersHere'), isNotNull);
+      // No composition rules: only an empty password is blocked, and with no message.
+      expect(Validators.password(''), '');
+      expect(Validators.password('short'), isNull);
+      expect(Validators.password('alllowercase'), isNull);
       expect(Validators.password('Good1234'), isNull);
     });
     test('strength grows with variety and length', () {

@@ -21,9 +21,12 @@ import '../../core/utils/moderation.dart';
 import '../auth/presentation/registration/user_avatar.dart';
 import '../home/data/listings_repository.dart';
 import '../listings/listing_detail_screen.dart';
+import '../deals/deal_card.dart';
 import '../listings/report_sheet.dart';
+import 'payment_warning.dart';
 import '../profile/presentation/public_profile_screen.dart';
 import 'chat_repository.dart';
+import '../../core/ui/listing_placeholder.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.conversationId});
@@ -291,6 +294,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 ? StateMessage(icon: AppIcons.wifiOff, title: 'Could not open this chat', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load)
                 : Column(children: [
                     if (h!.listingTitle != null) _ItemCard(h),
+                    DealCard(conversationId: widget.conversationId, myId: _repo.myId, otherName: h.otherName),
+                    if (_messages.any((m) => mentionsAdvancePayment(m.body))) const PaymentWarningBanner(),
                     Expanded(
                       child: _messages.isEmpty
                           ? const StateMessage(icon: AppIcons.message, title: 'Say hello', message: 'Ask about the item, agree a price and pick a meeting spot on campus.')
@@ -386,8 +391,8 @@ class _ItemCard extends StatelessWidget {
                 width: 52,
                 height: 52,
                 child: h.listingImage == null
-                    ? Container(color: p.surfaceAlt, child: AppIcon(AppIcons.image, color: p.muted))
-                    : CachedNetworkImage(imageUrl: repo.imageUrl(h.listingImage!), fit: BoxFit.cover, errorWidget: (_, __, ___) => Container(color: p.surfaceAlt)),
+                    ? const ListingImagePlaceholder()
+                    : CachedNetworkImage(imageUrl: repo.imageUrl(h.listingImage!), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
               ),
             ),
             const SizedBox(width: Space.md),

@@ -12,10 +12,13 @@ import '../../auth/data/models.dart';
 import '../../auth/presentation/registration/registration_controller.dart';
 import '../../auth/presentation/registration/registration_screen.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
+import '../../settings/about_sheet.dart';
+import 'sign_out_sheet.dart';
 import 'verification_screen.dart';
 import 'edit_profile_screen.dart';
 import 'public_profile_screen.dart';
 import '../../analytics/analytics_screen.dart';
+import '../../dashboard/dashboard_screen.dart';
 import '../../billing/billing_screen.dart';
 import '../../listings/favorites_screen.dart';
 import '../../notifications/badge_controller.dart';
@@ -67,13 +70,6 @@ class ProfileTab extends StatelessWidget {
                   _InfoRow(icon: AppIcons.cap, text: profile.collegeName ?? 'No university set'),
                   if (profile.campusName != null) _InfoRow(icon: AppIcons.mapPin, text: profile.campusName!),
                   _InfoRow(icon: profile.isSeller ? AppIcons.store : AppIcons.bag, text: profile.isSeller ? 'Seller account' : 'Buyer account'),
-                  if (profile.isSeller && profile.trialDaysLeft != null)
-                    _InfoRow(
-                      icon: AppIcons.clock,
-                      text: profile.trialDaysLeft == 0
-                          ? 'Free trial ended'
-                          : 'Free trial: ${profile.trialDaysLeft} ${profile.trialDaysLeft == 1 ? 'day' : 'days'} left',
-                    ),
                   const SizedBox(height: Space.xl),
                   if (!profile.isSeller)
                     AppButton(
@@ -102,12 +98,14 @@ class ProfileTab extends StatelessWidget {
                     listenable: locator<BadgeController>(),
                     builder: (_, __) {
                       final n = locator<BadgeController>().unreadNotifications;
-                      return _Tile(icon: AppIcons.bell, label: n > 0 ? 'Notifications ($n new)' : 'Notifications', onTap: () => _push(context, const NotificationsScreen()));
+                      return _Tile(icon: AppIcons.bell, label: n > 0 ? 'Alerts ($n new)' : 'Alerts', onTap: () => _push(context, const NotificationsScreen()));
                     },
                   ),
                   const Divider(),
-                  _Tile(icon: AppIcons.filter, label: 'Notification settings', onTap: () => _push(context, const NotificationPrefsScreen())),
+                  _Tile(icon: AppIcons.filter, label: 'Alert settings', onTap: () => _push(context, const NotificationPrefsScreen())),
                   if (profile.isSeller) ...[
+                    const Divider(),
+                    _Tile(icon: AppIcons.grid, label: 'Dashboard', onTap: () => _push(context, const DashboardScreen())),
                     const Divider(),
                     _Tile(icon: AppIcons.chart, label: 'Seller analytics', onTap: () => _push(context, const AnalyticsScreen())),
                     const Divider(),
@@ -126,13 +124,10 @@ class ProfileTab extends StatelessWidget {
                   _Tile(
                     icon: AppIcons.info,
                     label: 'About UNI-SHOP',
-                    onTap: () => showModalBottomSheet<void>(
-                      context: context,
-                      builder: (c) => const SafeArea(child: _AboutSheet()),
-                    ),
+                    onTap: () => showAboutSheet(context),
                   ),
                   const Divider(),
-                  _Tile(icon: AppIcons.logOut, label: 'Sign out', onTap: () => _confirmSignOut(context)),
+                  _Tile(icon: AppIcons.logOut, label: 'Log out', onTap: () => confirmSignOut(context)),
                   const Divider(),
                   const SizedBox(height: Space.lg),
                   const Center(child: PoweredBy()),
@@ -148,31 +143,6 @@ class ProfileTab extends StatelessWidget {
   }
 
   void _push(BuildContext context, Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-
-  Future<void> _confirmSignOut(BuildContext context) async {
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Sign out?', style: c.text.headlineSmall),
-              const SizedBox(height: Space.sm),
-              Text('You can sign back in any time. You will stop receiving push notifications on this phone.', style: c.text.bodyLarge?.copyWith(color: c.palette.muted)),
-              const SizedBox(height: Space.xl),
-              AppButton(label: 'Sign out', onPressed: () => Navigator.pop(c, true)),
-              const SizedBox(height: Space.md),
-              AppButton(label: 'Cancel', variant: AppButtonVariant.outlined, onPressed: () => Navigator.pop(c, false)),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (ok == true) await session.signOut();
-  }
 }
 
 class _VerificationBadge extends StatelessWidget {
@@ -240,29 +210,4 @@ class _Tile extends StatelessWidget {
           onTap();
         },
       );
-}
-
-class _AboutSheet extends StatelessWidget {
-  const _AboutSheet();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const BrandMark(height: 72),
-          const SizedBox(height: Space.sm),
-          Text('The student marketplace for Malawian colleges and universities.',
-              textAlign: TextAlign.center, style: context.text.bodyLarge?.copyWith(color: context.palette.muted)),
-          const SizedBox(height: Space.sm),
-          Text('Version 0.1.0', style: context.text.bodySmall),
-          const SizedBox(height: Space.lg),
-          const PoweredBy(),
-          const PoweredBySocial(),
-        ],
-      ),
-    );
-  }
 }

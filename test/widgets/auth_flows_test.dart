@@ -20,7 +20,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
       await tester.pump();
       expect(find.text('Enter your email address.'), findsOneWidget);
-      expect(find.text('Enter your password.'), findsOneWidget);
+      expect(find.text('Enter your password.'), findsNothing);
     });
 
     testWidgets('guest button opens browsing without an account', (tester) async {

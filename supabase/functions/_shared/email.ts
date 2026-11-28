@@ -35,21 +35,21 @@ export function codeEmail(code: string, purpose: "signup" | "reset") {
   return { subject: `${code} is your UNI-SHOP code`, text, html };
 }
 
-export function welcomeEmail(name: string, trialDays: number) {
+export function welcomeEmail(name: string) {
   const first = name.split(" ")[0] || "there";
-  const text = `Welcome to UNI-SHOP, ${first}.\n\nYour ${trialDays}-day free trial has started. Sellers can post products and services during the trial. After that, choose a weekly or monthly plan to keep your listings visible.\n\nPowered By MTech Systems`;
+  const text = `Welcome to UNI-SHOP, ${first}.\n\nYou can have 4 live listings for free, products or services. If you want to post more, choose a weekly or monthly plan in the app. Buying and messaging are always free.\n\nPowered By MTech Systems`;
   const html = shell(`<h1 style="font-size:22px;margin:24px 0 8px">Welcome, ${first}</h1>
-<p style="font-size:15px;line-height:1.5">Your <strong>${trialDays}-day free trial</strong> has started. Sellers can post products and services during the trial.</p>
-<p style="font-size:15px;line-height:1.5">When it ends, pick a weekly or monthly plan in the app to keep your listings visible. Buying and messaging stay free.</p>`);
+<p style="font-size:15px;line-height:1.5">You can have <strong>4 live listings for free</strong>, products or services.</p>
+<p style="font-size:15px;line-height:1.5">To post more, pick a weekly or monthly plan in the app. Buying and messaging are always free.</p>`);
   return { subject: "Welcome to UNI-SHOP", text, html };
 }
 
 export function notificationEmail(title: string, body: string | null) {
-  const text = `${title}\n\n${body ?? ""}\n\nOpen the UNI-SHOP app to manage your plan. You can turn these emails off in Notification settings.\n\nPowered By MTech Systems`;
+  const text = `${title}\n\n${body ?? ""}\n\nOpen the UNI-SHOP app to manage your plan. You can turn these emails off in Alert settings.\n\nPowered By MTech Systems`;
   const safe = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
   const html = shell(`<h1 style="font-size:22px;margin:24px 0 8px">${safe(title)}</h1>
 <p style="font-size:15px;line-height:1.5">${safe(body ?? "")}</p>
 <p style="font-size:15px;line-height:1.5">Open the UNI-SHOP app and go to Profile, then Billing and plans.</p>
-<p style="font-size:12px;color:#566376">You can turn these emails off in Notification settings.</p>`);
+<p style="font-size:12px;color:#566376">You can turn these emails off in Alert settings.</p>`);
   return { subject: title, text, html };
 }

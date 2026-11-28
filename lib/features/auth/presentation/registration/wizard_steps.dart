@@ -117,7 +117,8 @@ class _PasswordStepState extends State<PasswordStep> {
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
-    return AutofillGroup(
+    return PasswordVisibilityGroup(
+      child: AutofillGroup(
       child: _StepShell(formKey: widget.formKey, children: [
         AppTextField(
           label: 'Password',
@@ -148,6 +149,7 @@ class _PasswordStepState extends State<PasswordStep> {
           onChanged: (v) => c.confirmPassword = v,
         ),
       ]),
+      ),
     );
   }
 }
@@ -424,7 +426,7 @@ class _ProfileStepState extends State<ProfileStep> {
           _RoleCard(
             icon: AppIcons.store,
             title: 'Sell',
-            body: 'Post products and services. Includes a ${AppConfig.trialDays}-day free trial. You can still buy.',
+            body: 'Post products and services. Your first ${AppConfig.freeListingLimit} listings are free. You can still buy.',
             selected: c.role == AppRole.seller,
             onTap: () {
               setState(() => c.role = AppRole.seller);

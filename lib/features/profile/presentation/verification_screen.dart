@@ -34,7 +34,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
       await locator<ProfileRepository>().submitVerification(idImage: _id!, selfie: _selfie!);
       await session.refreshProfile();
       if (!mounted) return;
-      showAppSnack(context, 'Submitted. We will notify you when it is reviewed.');
+      showAppSnack(context, 'Submitted. We will send you an alert when it is reviewed.');
       Navigator.of(context).pop();
     } catch (e, st) {
       if (mounted) setState(() => _error = friendlyMessage(e));
@@ -56,13 +56,12 @@ class _VerificationScreenState extends State<VerificationScreen> {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
+        child: CenteredScroll(
           child: ContentWidth(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: Space.sm),
-                const AuthLogo(height: 96),
+                const AuthIcon(AppIcons.idCard),
                 const SizedBox(height: Space.lg),
                 const ScreenHeading(
                   'Verify your identity',
@@ -83,7 +82,6 @@ class _VerificationScreenState extends State<VerificationScreen> {
                   loading: _busy,
                   onPressed: (_id != null && _selfie != null) ? _submit : null,
                 ),
-                const SizedBox(height: Space.xl),
               ],
             ),
           ),

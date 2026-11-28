@@ -104,21 +104,17 @@ class _BillingScreenState extends State<BillingScreen> {
 
   String _statusTitle(BillingSummary s) => switch (s.status) {
         'active' => 'Plan active',
-        'trialing' => 'Free trial',
         'past_due' => 'Payment overdue',
         'canceled' => 'Plan canceled',
-        _ => 'No active plan',
+        _ => 'Free plan',
       };
 
   String _statusBody(BillingSummary s) {
     switch (s.status) {
       case 'active':
-        return 'Renews or ends on ${shortDate(s.periodEnd!)}. Paying early adds time to your current plan.';
-      case 'trialing':
-        final days = s.trialEndsAt!.difference(DateTime.now()).inHours;
-        return 'Ends ${shortDate(s.trialEndsAt!)} (${days <= 24 ? 'less than a day' : '${(days / 24).ceil()} days'} left). Your listings stay visible while you have a trial or a plan.';
+        return 'Renews or ends on ${shortDate(s.periodEnd!)}. Paying early adds time to your current plan. You can have as many live listings as you like.';
       default:
-        return 'Your listings are hidden from other students and you cannot post. Choose a plan to bring them back right away.';
+        return 'You have ${s.liveListings} of ${s.freeLimit} free live listings, products or services. Choose a plan to post more.';
     }
   }
 

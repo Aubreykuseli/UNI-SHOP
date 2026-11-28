@@ -29,6 +29,7 @@ class ListingSlivers extends StatelessWidget {
     this.emptyTitle = 'Nothing posted yet',
     this.emptyMessage = 'New listings from students at your campus will show up here.',
     this.emptyIcon = AppIcons.store,
+    this.suggestionsFor,
   });
 
   final ListingFeedController feed;
@@ -37,6 +38,9 @@ class ListingSlivers extends StatelessWidget {
   final String emptyTitle;
   final String emptyMessage;
   final String emptyIcon;
+
+  /// When a search finds nothing, shown under the message so the person has somewhere to go next.
+  final Widget? suggestionsFor;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +66,20 @@ class ListingSlivers extends StatelessWidget {
         );
       case FeedStatus.ready:
       case FeedStatus.loadingMore:
+        if (feed.items.isEmpty && searching && suggestionsFor != null) {
+          return SliverMainAxisGroup(slivers: [
+            SliverToBoxAdapter(
+              child: StateMessage(
+                icon: AppIcons.search,
+                title: 'No matches',
+                message: 'Try different words or loosen your filters.',
+                actionLabel: onClearFilters != null ? 'Clear filters' : null,
+                onAction: onClearFilters,
+              ),
+            ),
+            SliverToBoxAdapter(child: suggestionsFor),
+          ]);
+        }
         if (feed.items.isEmpty) {
           return SliverFillRemaining(
             hasScrollBody: false,

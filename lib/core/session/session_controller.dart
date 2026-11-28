@@ -7,6 +7,7 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/data/models.dart';
 import '../../features/auth/data/profile_repository.dart';
 import '../di/service_locator.dart';
+import '../services/device_registry.dart';
 import '../services/notification_service.dart';
 import '../services/offline_cache.dart';
 import '../utils/errors.dart';
@@ -59,7 +60,10 @@ class SessionController extends ChangeNotifier {
     try {
       profile = await _profiles.fetchMine();
       profileFailed = profile == null;
-      if (profile != null) unawaited(_notifications.registerForCurrentUser());
+      if (profile != null) {
+        unawaited(_notifications.registerForCurrentUser());
+        unawaited(DeviceRegistry(_client).register());
+      }
     } catch (e, st) {
       profileFailed = true;
       unawaited(reportError(e, st, where: 'load_profile'));

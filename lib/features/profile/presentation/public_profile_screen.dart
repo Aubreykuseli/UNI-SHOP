@@ -242,9 +242,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
                                 child: Wrap(spacing: Space.sm, runSpacing: Space.sm, children: [
-                                  _TabPill(label: 'Listings (${profile.listingCount})', selected: _tab == _Tab.listings, onTap: () => _selectTab(_Tab.listings)),
-                                  _TabPill(label: 'Reviews (${profile.ratingCount})', selected: _tab == _Tab.reviews, onTap: () => _selectTab(_Tab.reviews)),
-                                  _TabPill(label: 'Recommended by (${profile.recommendCount})', selected: _tab == _Tab.recommendations, onTap: () => _selectTab(_Tab.recommendations)),
+                                  _TabPill(label: 'Listings (${formatCount(profile.listingCount)})', selected: _tab == _Tab.listings, onTap: () => _selectTab(_Tab.listings)),
+                                  _TabPill(label: 'Reviews (${formatCount(profile.ratingCount)})', selected: _tab == _Tab.reviews, onTap: () => _selectTab(_Tab.reviews)),
+                                  _TabPill(label: 'Recommended by (${formatCount(profile.recommendCount)})', selected: _tab == _Tab.recommendations, onTap: () => _selectTab(_Tab.recommendations)),
                                 ]),
                               ),
                             ),
@@ -364,8 +364,8 @@ class _Header extends StatelessWidget {
           const SizedBox(height: Space.md),
           Row(children: [
             _Stat(value: profile.ratingCount == 0 ? '-' : profile.ratingAvg.toStringAsFixed(1), label: 'Rating'),
-            _Stat(value: '${profile.recommendCount}', label: 'Recommended'),
-            _Stat(value: '${profile.listingCount}', label: 'Listings'),
+            _Stat(value: formatCount(profile.recommendCount), label: 'Recommended'),
+            _Stat(value: formatCount(profile.listingCount), label: 'Listings'),
           ]),
           const SizedBox(height: Space.lg),
           if (profile.isMe)

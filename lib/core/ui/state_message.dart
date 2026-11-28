@@ -32,13 +32,7 @@ class StateMessage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                height: 64,
-                width: 64,
-                decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.rLg),
-                alignment: Alignment.center,
-                child: AppIcon(icon, size: 28, color: p.primary),
-              ),
+              AppIcon(icon, size: 56, color: p.primary, strokeWidth: 1.8),
               const SizedBox(height: Space.lg),
               Text(title, style: context.text.titleLarge, textAlign: TextAlign.center),
               const SizedBox(height: Space.sm),
@@ -53,4 +47,19 @@ class StateMessage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Puts an empty or error state in the middle of the screen, scrollable so pull to refresh still works.
+class ScrollableCenter extends StatelessWidget {
+  const ScrollableCenter({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(constraints: BoxConstraints(minHeight: box.maxHeight), child: Center(child: child)),
+        ),
+      );
 }

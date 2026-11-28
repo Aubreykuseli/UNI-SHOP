@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
@@ -10,6 +11,7 @@ import '../../core/ui/verified_badge.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
 import '../auth/presentation/auth_helpers.dart';
+import '../deals/deals_repository.dart';
 import '../home/data/listings_repository.dart';
 import '../profile/presentation/public_profile_screen.dart';
 
@@ -74,12 +76,39 @@ class _ReviewsSectionState extends State<ReviewsSection> {
   Future<void> _write() async {
     if (!await requireAuth(context, reason: 'Create an account to review sellers.')) return;
     if (!mounted) return;
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _ReviewForm(detail: widget.detail),
-    );
-    if (saved == true) {
+    final List<ReviewableDeal> deals;
+    try {
+      deals = await DealsRepository(locator<SupabaseClient>()).reviewableDeals(widget.detail.sellerId);
+    } catch (e, st) {
+      reportError(e, st, where: 'reviewable_deals');
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+      return;
+    }
+    if (!mounted) return;
+    if (deals.isEmpty) {
+      await showModalBottomSheet<void>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Reviews come after a purchase', style: c.text.headlineSmall),
+              const SizedBox(height: Space.sm),
+              Text(
+                'Only people who bought from a seller can review them. After you chat and agree a deal, the seller marks the listing as sold to you. Confirm it in the chat, then you can leave a review here.',
+                style: c.text.bodyLarge?.copyWith(color: c.palette.muted),
+              ),
+              const SizedBox(height: Space.xl),
+              AppButton(label: 'Got it', onPressed: () => Navigator.pop(c)),
+            ]),
+          ),
+        ),
+      );
+      return;
+    }
+    final deal = deals.firstWhere((x) => x.listingId == widget.detail.id, orElse: () => deals.first);
+    final saved = await showReviewSheet(context, dealId: deal.id, sellerName: widget.detail.sellerName);
+    if (saved) {
       await _load();
       widget.onChanged();
     }
@@ -126,6 +155,8 @@ class _ReviewsSectionState extends State<ReviewsSection> {
                     Text(timeAgo(r.createdAt), style: context.text.bodySmall),
                   ]),
                 ),
+                if (r.verifiedPurchase)
+                  Padding(padding: const EdgeInsets.only(bottom: 2), child: Text('Verified purchase', style: context.text.labelMedium?.copyWith(color: p.success))),
                 Semantics(
                   label: '${r.rating} out of 5 stars',
                   child: Row(children: [for (var i = 1; i <= 5; i++) AppIcon(AppIcons.star, size: 16, color: i <= r.rating ? Brand.orange : p.border, filled: i <= r.rating)]),
@@ -140,9 +171,20 @@ class _ReviewsSectionState extends State<ReviewsSection> {
   }
 }
 
+/// The review form for one confirmed deal. Returns true when the review was sent.
+Future<bool> showReviewSheet(BuildContext context, {required String dealId, required String sellerName}) async {
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _ReviewForm(dealId: dealId, sellerName: sellerName),
+  );
+  return saved == true;
+}
+
 class _ReviewForm extends StatefulWidget {
-  const _ReviewForm({required this.detail});
-  final ListingDetail detail;
+  const _ReviewForm({required this.dealId, required this.sellerName});
+  final String dealId;
+  final String sellerName;
 
   @override
   State<_ReviewForm> createState() => _ReviewFormState();
@@ -161,15 +203,11 @@ class _ReviewFormState extends State<_ReviewForm> {
       _error = null;
     });
     try {
-      await locator<ListingsRepository>().submitReview(
-        sellerId: widget.detail.sellerId,
-        listingId: widget.detail.id,
-        rating: _rating,
-        comment: _comment,
-      );
+      final status = await DealsRepository(locator<SupabaseClient>()).submitReview(dealId: widget.dealId, rating: _rating, comment: _comment);
       if (!mounted) return;
+      final messenger = context;
       Navigator.of(context).pop(true);
-      showAppSnack(context, 'Thanks for your review.');
+      showAppSnack(messenger, status == 'held' ? 'Thanks. Your review will show after a quick check.' : 'Thanks for your review.');
     } catch (e, st) {
       if (mounted) setState(() => _error = friendlyMessage(e));
       reportError(e, st, where: 'review');
@@ -185,7 +223,7 @@ class _ReviewFormState extends State<_ReviewForm> {
       padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Review ${widget.detail.sellerName}', style: context.text.headlineSmall),
+          Text('Review ${widget.sellerName}', style: context.text.headlineSmall),
           const SizedBox(height: Space.lg),
           Row(children: [
             for (var i = 1; i <= 5; i++)

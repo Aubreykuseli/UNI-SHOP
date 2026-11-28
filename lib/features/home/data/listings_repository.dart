@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/offline_cache.dart';
+import 'hero_listing.dart';
+import 'top_seller.dart';
 
 /// A listing as shown on cards and lists (from the listing_card database type).
 class Listing {
@@ -73,6 +75,20 @@ enum SortOrder {
   final String label;
 }
 
+/// How many products and services there are in some set of listings.
+class TypeCount {
+  const TypeCount({this.products = 0, this.services = 0});
+  final int products;
+  final int services;
+  int get total => products + services;
+
+  int forType(String? type) => switch (type) {
+        'product' => products,
+        'service' => services,
+        _ => total,
+      };
+}
+
 class ListingFilters {
   const ListingFilters({
     this.query = '',
@@ -87,6 +103,8 @@ class ListingFilters {
     this.condition,
     this.type,
     this.verifiedOnly = false,
+    this.negotiableOnly = false,
+    this.postedWithinDays,
     this.sort = SortOrder.newest,
   });
 
@@ -102,6 +120,10 @@ class ListingFilters {
   final String? condition;
   final String? type;
   final bool verifiedOnly;
+  final bool negotiableOnly;
+
+  /// Only listings posted in the last N days (1, 7 or 30), or null for any time.
+  final int? postedWithinDays;
   final SortOrder sort;
 
   ListingFilters copyWith({
@@ -117,6 +139,8 @@ class ListingFilters {
     Object? condition = _keep,
     Object? type = _keep,
     bool? verifiedOnly,
+    bool? negotiableOnly,
+    Object? postedWithinDays = _keep,
     SortOrder? sort,
   }) =>
       ListingFilters(
@@ -132,6 +156,8 @@ class ListingFilters {
         condition: identical(condition, _keep) ? this.condition : condition as String?,
         type: identical(type, _keep) ? this.type : type as String?,
         verifiedOnly: verifiedOnly ?? this.verifiedOnly,
+        negotiableOnly: negotiableOnly ?? this.negotiableOnly,
+        postedWithinDays: identical(postedWithinDays, _keep) ? this.postedWithinDays : postedWithinDays as int?,
         sort: sort ?? this.sort,
       );
 
@@ -139,8 +165,9 @@ class ListingFilters {
 
   /// Number of filters set, not counting the text query.
   int get activeCount =>
-      [categoryId, collegeId, campusId, minPrice, maxPrice, condition, type].where((e) => e != null).length +
+      [categoryId, collegeId, campusId, minPrice, maxPrice, condition, type, postedWithinDays].where((e) => e != null).length +
       (verifiedOnly ? 1 : 0) +
+      (negotiableOnly ? 1 : 0) +
       (sort != SortOrder.newest ? 1 : 0);
 
   bool get isEmpty => activeCount == 0 && query.trim().isEmpty;
@@ -187,7 +214,7 @@ class ListingDetail {
 }
 
 class ReviewItem {
-  const ReviewItem({required this.id, required this.reviewerId, required this.rating, this.comment, required this.createdAt, required this.name, required this.verified});
+  const ReviewItem({required this.id, required this.reviewerId, required this.rating, this.comment, required this.createdAt, required this.name, required this.verified, this.verifiedPurchase = false});
   final String id;
   final String reviewerId;
   final int rating;
@@ -195,6 +222,9 @@ class ReviewItem {
   final DateTime createdAt;
   final String name;
   final bool verified;
+
+  /// The review belongs to a purchase the buyer confirmed.
+  final bool verifiedPurchase;
 
   factory ReviewItem.fromMap(Map<String, dynamic> m) => ReviewItem(
         id: m['id'] as String,
@@ -204,6 +234,7 @@ class ReviewItem {
         createdAt: DateTime.parse(m['created_at'] as String).toLocal(),
         name: (m['reviewer_name'] as String?) ?? 'Student',
         verified: (m['reviewer_verified'] as bool?) ?? false,
+        verifiedPurchase: (m['verified_purchase'] as bool?) ?? false,
       );
 }
 
@@ -240,8 +271,47 @@ class ListingsRepository {
       'p_after_id': after?.id,
       'p_limit': limit,
       'p_owner': owner,
+      'p_negotiable': f.negotiableOnly,
+      'p_posted_within': f.postedWithinDays,
     }) as List;
     return rows.map((r) => Listing.fromMap(r as Map<String, dynamic>)).toList();
+  }
+
+  /// Trending listings for the Home hero carousel, in "most popular" order (up to 20; the carousel
+  /// picks five). Falls back to the plain popular search, without seller and campus, if the
+  /// hero_listings function is not available yet.
+  Future<List<HeroListing>> heroCandidates({String? collegeId, String? categoryId}) async {
+    try {
+      final res = await _client.rpc('hero_listings', params: {'p_college': collegeId, 'p_category': categoryId, 'p_limit': 20}) as List;
+      return res.map((r) => HeroListing.fromMap(Map<String, dynamic>.from(r as Map))).toList();
+    } catch (e) {
+      debugPrint('[hero] hero_listings failed, using plain popular search: ${e.runtimeType}: $e');
+      final rows = await search(ListingFilters(sort: SortOrder.popular, collegeId: collegeId, categoryId: categoryId), limit: 20);
+      return [for (final l in rows) HeroListing(listing: l)];
+    }
+  }
+
+  /// Trusted sellers with live listings: verified first, then by reviews, then by listing count.
+  Future<List<TopSeller>> topSellers({String? collegeId, int limit = 10}) async {
+    final res = await _client.rpc('top_sellers', params: {'p_college': collegeId, 'p_limit': limit}) as List;
+    return res.map((r) => TopSeller.fromMap(Map<String, dynamic>.from(r as Map))).toList();
+  }
+
+  /// Products and services per top level category (what a buyer can see right now).
+  Future<Map<String, TypeCount>> categoryCounts({String? collegeId}) async {
+    final rows = await _client.rpc('category_listing_counts', params: {'p_college': collegeId}) as List;
+    return {
+      for (final r in rows)
+        (r as Map)['category_id'] as String: TypeCount(products: (r['products'] as num?)?.toInt() ?? 0, services: (r['services'] as num?)?.toInt() ?? 0),
+    };
+  }
+
+  /// Totals behind the All / Products / Services switch.
+  Future<TypeCount> typeTotals({String? collegeId, String? categoryId}) async {
+    final rows = await _client.rpc('listing_type_totals', params: {'p_college': collegeId, 'p_category': categoryId}) as List;
+    if (rows.isEmpty) return const TypeCount();
+    final r = rows.first as Map;
+    return TypeCount(products: (r['products'] as num?)?.toInt() ?? 0, services: (r['services'] as num?)?.toInt() ?? 0);
   }
 
   Future<List<String>> suggestions(String q) async {
@@ -282,16 +352,6 @@ class ListingsRepository {
       'p_limit': limit,
     }) as List;
     return rows.map((r) => ReviewItem.fromMap(r as Map<String, dynamic>)).toList();
-  }
-
-  Future<void> submitReview({required String sellerId, required String listingId, required int rating, String? comment}) async {
-    await _client.from('reviews').upsert({
-      'seller_id': sellerId,
-      'reviewer_id': _client.auth.currentUser!.id,
-      'listing_id': listingId,
-      'rating': rating,
-      'comment': (comment ?? '').trim().isEmpty ? null : comment!.trim(),
-    }, onConflict: 'seller_id,reviewer_id');
   }
 
   Future<void> report({required String targetType, required String targetId, required String reason, String? details}) async {

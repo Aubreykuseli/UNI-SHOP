@@ -9,17 +9,29 @@ class Plan {
 }
 
 class BillingSummary {
-  const BillingSummary({required this.status, required this.hasAccess, this.trialEndsAt, this.planId, this.periodEnd});
-  final String status; // trialing | active | past_due | expired | canceled
+  const BillingSummary({required this.status, required this.hasAccess, required this.canPost, required this.liveListings, required this.freeLimit, this.planId, this.periodEnd});
+
+  /// active (paid plan) | free | expired | past_due | canceled
+  final String status;
+
+  /// Listings show to other students.
   final bool hasAccess;
-  final DateTime? trialEndsAt;
+
+  /// Another listing can be posted: on a paid plan, or under the free limit.
+  final bool canPost;
+  final int liveListings;
+  final int freeLimit;
   final String? planId;
   final DateTime? periodEnd;
+
+  bool get paid => status == 'active';
 
   factory BillingSummary.fromMap(Map<String, dynamic> m) => BillingSummary(
         status: m['status'] as String,
         hasAccess: (m['has_access'] as bool?) ?? false,
-        trialEndsAt: m['trial_ends_at'] == null ? null : DateTime.parse(m['trial_ends_at'] as String).toLocal(),
+        canPost: (m['can_post'] as bool?) ?? false,
+        liveListings: (m['live_listings'] as num?)?.toInt() ?? 0,
+        freeLimit: (m['free_limit'] as num?)?.toInt() ?? 4,
         planId: m['plan_id'] as String?,
         periodEnd: m['current_period_end'] == null ? null : DateTime.parse(m['current_period_end'] as String).toLocal(),
       );

@@ -67,7 +67,7 @@ class AppTextField extends StatefulWidget {
 }
 
 class _AppTextFieldState extends State<AppTextField> {
-  late bool _hidden = widget.obscure;
+  late bool _localHidden = widget.obscure;
   bool _flagged = false;
 
   @override
@@ -92,6 +92,8 @@ class _AppTextFieldState extends State<AppTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final group = PasswordVisibilityGroup.maybeOf(context);
+    final hidden = widget.obscure && (group?.value ?? _localHidden);
     final p = context.palette;
     return TextFormField(
       key: widget.fieldKey,
@@ -99,7 +101,7 @@ class _AppTextFieldState extends State<AppTextField> {
       initialValue: widget.controller == null ? widget.initialValue : null,
       enabled: widget.enabled,
       autofocus: widget.autofocus,
-      obscureText: _hidden,
+      obscureText: hidden,
       keyboardType: widget.keyboardType,
       textInputAction: widget.textInputAction,
       textCapitalization: widget.textCapitalization,
@@ -130,12 +132,49 @@ class _AppTextFieldState extends State<AppTextField> {
         prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
         suffixIcon: widget.obscure
             ? IconButton(
-                tooltip: _hidden ? 'Show password' : 'Hide password',
-                onPressed: () => setState(() => _hidden = !_hidden),
-                icon: AppIcon(_hidden ? AppIcons.eye : AppIcons.eyeOff, size: 20, color: p.muted),
+                tooltip: hidden ? 'Show password' : 'Hide password',
+                onPressed: () {
+                  // Inside a group, one toggle shows or hides every password field on the screen.
+                  if (group != null) {
+                    group.value = !group.value;
+                  } else {
+                    setState(() => _localHidden = !_localHidden);
+                  }
+                },
+                icon: AppIcon(hidden ? AppIcons.eye : AppIcons.eyeOff, size: 20, color: p.muted),
               )
             : null,
       ),
     );
   }
+}
+
+/// Wrap a screen's form in this so the eye button on any password field shows or hides
+/// every password field in it together (password and confirm password).
+class PasswordVisibilityGroup extends StatefulWidget {
+  const PasswordVisibilityGroup({super.key, required this.child});
+
+  final Widget child;
+
+  static ValueNotifier<bool>? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_PasswordScope>()?.notifier;
+
+  @override
+  State<PasswordVisibilityGroup> createState() => _PasswordVisibilityGroupState();
+}
+
+class _PasswordVisibilityGroupState extends State<PasswordVisibilityGroup> {
+  final _hidden = ValueNotifier<bool>(true);
+
+  @override
+  void dispose() {
+    _hidden.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _PasswordScope(notifier: _hidden, child: widget.child);
+}
+
+class _PasswordScope extends InheritedNotifier<ValueNotifier<bool>> {
+  const _PasswordScope({required ValueNotifier<bool> notifier, required super.child}) : super(notifier: notifier);
 }

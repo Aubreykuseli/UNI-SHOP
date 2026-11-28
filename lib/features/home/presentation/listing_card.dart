@@ -8,6 +8,7 @@ import '../../../core/ui/skeleton.dart';
 import '../../../core/utils/formatters.dart';
 import '../../listings/listing_detail_screen.dart';
 import '../data/listings_repository.dart';
+import '../../../core/ui/listing_placeholder.dart';
 
 class ListingCard extends StatelessWidget {
   const ListingCard({super.key, required this.listing, this.onReturn});
@@ -44,13 +45,13 @@ class ListingCard extends StatelessWidget {
                 aspectRatio: 1,
                 child: Stack(fit: StackFit.expand, children: [
                   thumb == null
-                      ? Container(color: p.surfaceAlt, alignment: Alignment.center, child: AppIcon(AppIcons.image, size: 32, color: p.muted))
+                      ? const ListingImagePlaceholder()
                       : CachedNetworkImage(
                           imageUrl: repo.imageUrl(thumb),
                           fit: BoxFit.cover,
                           fadeInDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
                           placeholder: (_, __) => const Skeleton(radius: 0),
-                          errorWidget: (_, __, ___) => Container(color: p.surfaceAlt, alignment: Alignment.center, child: AppIcon(AppIcons.image, size: 32, color: p.muted)),
+                          errorWidget: (_, __, ___) => const ListingImagePlaceholder(),
                         ),
                   if (hidden)
                     Positioned(

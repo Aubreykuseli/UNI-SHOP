@@ -111,8 +111,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: CenteredScroll(
           child: ContentWidth(
             child: _codeSent ? _buildReset(context) : _buildEmail(context),
           ),
@@ -127,8 +126,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: Space.md),
-          const AuthLogo(),
+          const AuthIcon(AppIcons.mail),
           const SizedBox(height: Space.xl),
           const ScreenHeading('Reset your password', centered: true, subtitle: 'Enter your account email and we will send a 6-digit code.'),
           const SizedBox(height: Space.xxl),
@@ -151,13 +149,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Widget _buildReset(BuildContext context) {
-    return Form(
+    return PasswordVisibilityGroup(
+      child: Form(
       key: _resetForm,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: Space.md),
-          const AuthLogo(),
+          const AuthIcon(AppIcons.shieldCheck),
           const SizedBox(height: Space.xl),
           ScreenHeading(
             'Enter the code',
@@ -198,8 +196,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           const SizedBox(height: Space.xl),
           if (_error != null) ...[InlineNotice(_error!), const SizedBox(height: Space.lg)],
           AppButton(label: 'Update password', onPressed: _reset, loading: _busy),
-          const SizedBox(height: Space.xl),
         ],
+      ),
       ),
     );
   }

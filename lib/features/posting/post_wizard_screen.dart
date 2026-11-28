@@ -72,7 +72,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
     try {
       final s = await locator<BillingRepository>().summary();
       if (!mounted) return;
-      if (!s.hasAccess) {
+      if (widget.editing == null && !s.canPost) {
         setState(() {
           _hasAccess = false;
           _checking = false;
@@ -163,7 +163,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
       final msg = e.toString().toLowerCase();
       if (mounted) {
         setState(() {
-          if (msg.contains('row-level security') || msg.contains('42501')) {
+          if (msg.contains('listing_limit') || msg.contains('row-level security') || msg.contains('42501')) {
             _hasAccess = false;
           }
           _error = friendlyMessage(e);
@@ -182,7 +182,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
     if (!_hasAccess) {
       return Scaffold(
         appBar: AppBar(leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.pop(context), icon: AppIcon(AppIcons.arrowLeft, color: p.ink))),
-        body: const SafeArea(child: Padding(padding: EdgeInsets.all(Space.xl), child: Align(alignment: Alignment.topCenter, child: RenewPrompt(title: 'Renew to post', message: 'Posting is paused because your free trial or plan has ended. Renew to post again. Your drafts are saved.')))),
+        body: const SafeArea(child: Padding(padding: EdgeInsets.all(Space.xl), child: Align(alignment: Alignment.topCenter, child: RenewPrompt(title: 'Free listing limit reached', message: 'You have 4 live listings, the free limit for products and services together. Choose a plan to post more, or mark a listing as sold or archive it to free a slot. Your drafts are saved.')))),
       );
     }
 

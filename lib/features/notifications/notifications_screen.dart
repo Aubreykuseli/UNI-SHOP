@@ -13,6 +13,7 @@ import '../../core/ui/state_message.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
 import 'badge_controller.dart';
+import '../home/presentation/top_bar_actions.dart';
 import 'notification_prefs_screen.dart';
 import 'notifications_repository.dart';
 
@@ -141,15 +142,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final hasUnread = _items.any((n) => !n.read);
     return Scaffold(
       appBar: AppBar(
-        title: Text('Notifications', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        title: Text('Alerts', style: context.text.titleLarge),
+        centerTitle: false,
+        // A tab has nothing to go back to; opened from a menu or a tapped alert it does.
+        leading: Navigator.of(context).canPop() ? IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)) : null,
         actions: [
-          if (hasUnread) TextButton(onPressed: _markAll, child: const Text('Mark all read')),
+          if (hasUnread) IconButton(tooltip: 'Mark all read', onPressed: _markAll, icon: AppIcon(AppIcons.check, color: p.ink)),
           IconButton(
-            tooltip: 'Notification settings',
+            tooltip: 'Alert settings',
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NotificationPrefsScreen())),
             icon: AppIcon(AppIcons.filter, color: p.ink),
           ),
+          if (!Navigator.of(context).canPop()) const TopBarActions(),
         ],
       ),
       body: RefreshIndicator(
@@ -160,9 +164,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         child: _loading
             ? ListView(children: List.generate(6, (_) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 56))))
             : _error
-                ? ListView(children: [SizedBox(height: 420, child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load notifications', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))])
+                ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load alerts', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
                 : _items.isEmpty
-                    ? ListView(children: const [SizedBox(height: 420, child: StateMessage(icon: AppIcons.bell, title: 'You are all caught up', message: 'Messages, payments and verification updates will show up here.'))])
+                    ? ScrollableCenter(child: StateMessage(icon: AppIcons.bell, title: 'You are all caught up', message: 'Messages, payments and verification updates will show up here.'))
                     : ListView.separated(
                         controller: _scroll,
                         physics: const AlwaysScrollableScrollPhysics(),

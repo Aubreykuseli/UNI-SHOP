@@ -16,7 +16,7 @@ This zip is **build stage 3**. Stage 3 adds listing editing, public profiles wit
 
 **Chat**: one-to-one over Supabase Realtime, item card at the top of the thread (opens the listing), sent, delivered and read states, typing indicator, unread counts on the tab, image attachments through the same compression pipeline into a private bucket, message pagination, block and report.
 
-**Billing**: trial and plan status, weekly and monthly plans, PayChangu mobile money direct charge, live status while you approve on your phone, payment history with receipts you can share, renew or extend.
+**Billing**: free listings (4 live) and plan status, weekly and monthly plans, PayChangu mobile money direct charge, live status while you approve on your phone, payment history with receipts you can share, renew or extend.
 
 **Notifications**: in-app center with unread badges, swipe to delete, mark all read, preferences, and Firebase push for new messages, payments, reminders and verification decisions. Tapping a push or a notification opens the exact conversation, listing or billing screen. Token register, refresh and delete on sign out.
 
@@ -176,3 +176,25 @@ In debug runs (`flutter run`) the terminal prints:
 - `[feed]` / `[catalog]` failures when loading listings, categories and universities.
 
 Nothing is printed in release builds.
+
+## Stage 4 changes
+
+- Run `supabase/migrations/0009_stage4_dashboard_counts_filters.sql` (category counters, negotiable and posted-within filters, `seller_dashboard`).
+- Redeploy the edge functions (`auth-register`, `auth-reset-password` share the relaxed password check in `_shared/util.ts`).
+- Supabase Auth: set the minimum password length to 6 (or lower) under Authentication, Providers, Email, so the server does not add its own rules.
+- Numbers other than prices use `formatCount` / `formatNumber` / `countLabel` from `lib/core/utils/formatters.dart`.
+
+## Stage 6: trust and safety
+
+- Run `0010_abuse_hardening.sql`, `0011_trust_and_safety.sql` (replaces parts of 0010), then `0012_finish_trust.sql`.
+- Linked accounts: the app registers an install id (`DeviceRegistry`); accounts that share an install, a phone number or a WhatsApp number cannot chat, save, recommend or review each other, and their activity is ignored in stats.
+- Reviews: the seller marks a listing sold to a chat partner, the buyer confirms in the chat, then one review per deal. Ratings are weighted (`seller_rating`).
+- Moderation, from the Supabase SQL editor: `select * from moderation_queue;`, `select * from moderation_dashboard;`, `select moderate_issue_strike('<user>', 'warning', 'Reason');`, `select moderate_decide_flag(1, 'dismissed', 'note');`, `select moderate_decide_review('<review>', 'removed');`, `select moderate_decide_appeal('<strike>', true);`.
+- Sentry: create alert rules on the `rate_limited`, `linked_account` and `account_suspended` errors; the database side is the `moderation_dashboard` view.
+
+## Stage 9: free listings, alerts and navigation
+
+- Run `0013_free_listings.sql` after 0012. There is no free trial now: every account can have 4 live listings (products and services together). More needs a weekly or monthly plan. When a plan ends, the 4 oldest live listings stay on and the rest are archived. Running the migration applies this to accounts that already have more than 4 live listings.
+- Redeploy `auth-register` (welcome email text).
+- Bottom navigation is Home, Browse, Post, Messages and Alerts. Notifications are called alerts in the app.
+- Only categories that have listings show on Home, Browse and in filters. The posting and seller setup screens still list every category.

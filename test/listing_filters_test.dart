@@ -33,4 +33,11 @@ void main() {
     expect(l.thumbPaths.single, 'u/a/t1.jpg');
     expect(l.distanceKm, 1.5);
   });
+
+  test('premium filters count and clear', () {
+    final f = const ListingFilters().copyWith(negotiableOnly: true, postedWithinDays: 7);
+    expect(f.activeCount, 2);
+    expect(f.copyWith(postedWithinDays: null).activeCount, 1);
+    expect(f.copyWith(type: 'service').postedWithinDays, 7);
+  });
 }

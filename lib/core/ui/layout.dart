@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
+import 'icons.dart';
 
 /// Centres content and caps its width so forms stay readable on tablets.
 class ContentWidth extends StatelessWidget {
@@ -56,14 +57,68 @@ class BrandMark extends StatelessWidget {
   }
 }
 
-/// Large centred logo shown at the top of every auth screen. No background, no app name.
-class AuthLogo extends StatelessWidget {
-  const AuthLogo({super.key, this.height = 112});
+/// Logo mark with the app name beside it ("Uni-" in the ink colour, "Shop" in the brand orange).
+/// Used in the top bar and on the splash screen, so the logo never appears without its name.
+class BrandLockup extends StatelessWidget {
+  const BrandLockup({super.key, this.markHeight = 34, this.fontSize = 24, this.stacked = false});
 
-  final double height;
+  final double markHeight;
+  final double fontSize;
+
+  /// Name under the mark instead of beside it (splash screen).
+  final bool stacked;
 
   @override
-  Widget build(BuildContext context) => Center(child: BrandMark(height: height));
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final base = (context.text.headlineSmall ?? const TextStyle()).copyWith(fontSize: fontSize, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -0.4);
+    final name = Text.rich(
+      TextSpan(children: [
+        TextSpan(text: 'Uni-', style: base.copyWith(color: p.ink)),
+        TextSpan(text: 'Shop', style: base.copyWith(color: Brand.orange)),
+      ]),
+      maxLines: 1,
+      softWrap: false,
+    );
+    return Semantics(
+      label: 'UNI-SHOP',
+      header: true,
+      excludeSemantics: true,
+      child: stacked
+          ? Column(mainAxisSize: MainAxisSize.min, children: [BrandMark(height: markHeight), SizedBox(height: markHeight * 0.18), name])
+          : Row(mainAxisSize: MainAxisSize.min, children: [BrandMark(height: markHeight), SizedBox(width: Space.sm), name]),
+    );
+  }
+}
+
+/// Plain icon shown at the top of auth and onboarding screens: no background and no border.
+/// It changes with the screen (lock for sign in, mail for email steps, cap for university and so on);
+/// the logo is not used here.
+class AuthIcon extends StatelessWidget {
+  const AuthIcon(this.icon, {super.key, this.size = 56});
+
+  final String icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Center(child: AppIcon(icon, size: size, color: context.palette.primary, strokeWidth: 1.8));
+}
+
+/// Centres a form vertically with equal space above and below. When the content is taller than the
+/// screen (small phones, keyboard open) it scrolls instead.
+class CenteredScroll extends StatelessWidget {
+  const CenteredScroll({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.symmetric(vertical: Space.xl),
+          child: child,
+        ),
+      );
 }
 
 /// Screen title and supporting line used at the top of auth and wizard screens.
