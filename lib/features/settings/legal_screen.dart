@@ -5,6 +5,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
 import '../../core/ui/layout.dart';
+import '../../core/ui/app_scaffold.dart';
 
 const String _updated = 'Last updated 26 November 2026';
 
@@ -22,7 +23,7 @@ class LegalScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Legal', style: context.text.titleLarge),
         centerTitle: false,
@@ -35,13 +36,13 @@ class LegalScreen extends StatelessWidget {
             child: Column(children: [
               const SizedBox(height: Space.md),
               _LegalTile(
-                icon: AppIcons.receipt,
+                icon: AppIcons.fileText,
                 label: 'Terms of Service',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LegalDocScreen(title: 'Terms of Service', sections: termsSections))),
               ),
               const Divider(),
               _LegalTile(
-                icon: AppIcons.shieldCheck,
+                icon: AppIcons.lock,
                 label: 'Privacy Policy',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LegalDocScreen(title: 'Privacy Policy', sections: privacySections))),
               ),
@@ -83,7 +84,7 @@ class LegalDocScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text(title, style: context.text.titleLarge),
         centerTitle: false,
@@ -127,7 +128,7 @@ const List<LegalSection> termsSections = [
     'Browsing is open to guests. Posting, messaging, saving and other actions need an account.',
   ]),
   LegalSection('Seller plans and payments', [
-    'Everyone can have 4 live listings for free, products and services together. Marking a listing sold, archiving it or deleting it frees a slot. To have more than 4 live listings you need an active weekly or monthly plan. When a plan ends, your 4 oldest live listings stay on and the others are archived, not deleted, until you renew.',
+    'Everyone can have 4 live listings for free, products and services together. Marking a listing sold, archiving it or deleting it frees a slot. Free listings can have up to 2 photos each. To have more than 4 live listings, or more than 2 photos on a listing, you need an active weekly or monthly plan. When a plan ends, your 4 oldest live listings stay on and the others are archived, not deleted, until you renew.',
     'Plan payments are made inside the app through our payment provider, PayChangu, using mobile money or card. We do not store your full card or mobile money details. Deals between buyers and sellers are paid for outside the app, directly between them.',
   ]),
   LegalSection('Listings and content', [

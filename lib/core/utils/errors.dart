@@ -61,6 +61,8 @@ String friendlyMessage(Object error) {
     if (m.contains('review_requires_contact')) return 'Chat with the seller first, with messages from both of you, then you can leave a review.';
     if (m.contains('listing_unavailable')) return 'This listing is no longer available.';
     if (m.contains('review_locked')) return 'A review cannot be moved to another seller.';
+    if (m.contains('photo_limit')) return 'Free accounts can add 2 photos to a listing. Subscribe to add as many as you need.';
+    if (m.contains('invalid_attachment')) return 'That attachment could not be sent. Try again.';
     if (m.contains('listing_limit')) return 'You have reached the free limit of 4 live listings. Choose a plan to post more, or mark a listing as sold or archive it to free a slot.';
     if (m.contains('own_listing')) return 'This is your own listing.';
     if (m.contains('linked_account')) return 'This is not available between accounts that look linked, for example accounts on the same phone or with the same number.';
@@ -122,8 +124,17 @@ Future<void> reportError(Object error, StackTrace? stack, {String? where}) async
   });
 }
 
+/// Set by the network status service so any failed request can ask it to re-check the connection.
+void Function()? onNetworkFailure;
+
 /// True for errors caused by having no connection, where an action can wait and retry.
 bool isNetworkError(Object e) {
+  final result = _looksLikeNetworkError(e);
+  if (result) onNetworkFailure?.call();
+  return result;
+}
+
+bool _looksLikeNetworkError(Object e) {
   if (e is TimeoutException) return true;
   if (e is AuthException) {
     final m = e.message.toLowerCase();

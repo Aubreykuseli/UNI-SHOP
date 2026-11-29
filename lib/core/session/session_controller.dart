@@ -75,12 +75,56 @@ class SessionController extends ChangeNotifier {
 
   Future<void> refreshProfile() => _loadProfile();
 
+  /// Reloads my profile without any loading state and without ever raising an error screen: used when
+  /// the server tells us the row changed (for example the verification result). Notifies only when
+  /// something the app shows actually changed.
+  Future<void> refreshProfileQuietly() async {
+    if (!signedIn) return;
+    try {
+      final fresh = await _profiles.fetchMine();
+      if (fresh == null || fresh.id != user?.id) return;
+      final old = profile;
+      if (old != null && _same(old, fresh)) return;
+      profile = fresh;
+      profileFailed = false;
+      notifyListeners();
+    } catch (_) {/* keep what we have; the next change or the heartbeat tries again */}
+  }
+
+  static bool _same(Profile a, Profile b) =>
+      a.id == b.id &&
+      a.username == b.username &&
+      a.fullName == b.fullName &&
+      a.phone == b.phone &&
+      a.bio == b.bio &&
+      a.avatarPath == b.avatarPath &&
+      a.coverPath == b.coverPath &&
+      a.showUniversity == b.showUniversity &&
+      a.allowRecommendations == b.allowRecommendations &&
+      a.role == b.role &&
+      a.collegeId == b.collegeId &&
+      a.campusId == b.campusId &&
+      a.collegeName == b.collegeName &&
+      a.campusName == b.campusName &&
+      a.sellerDisplayName == b.sellerDisplayName &&
+      a.sellerWhatsapp == b.sellerWhatsapp &&
+      a.sellerMeetingArea == b.sellerMeetingArea &&
+      listEquals(a.sellerCategoryIds, b.sellerCategoryIds) &&
+      a.verification == b.verification &&
+      a.profileCompleted == b.profileCompleted;
+
   void enterGuest() {
     guestMode = true;
     notifyListeners();
   }
 
+  /// Runs before signing out (for example to mark the person offline while they are still signed in).
+  Future<void> Function()? beforeSignOut;
+
   Future<void> signOut() async {
+    try {
+      await beforeSignOut?.call();
+    } catch (_) {}
     await _notifications.unregister();
     await _auth.signOut();
     await locator<OfflineCache>().clearUserData();

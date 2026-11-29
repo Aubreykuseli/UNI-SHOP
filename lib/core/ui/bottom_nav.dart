@@ -111,18 +111,15 @@ class _NavButton extends StatelessWidget {
         child: AppIcon(slot.icon, size: 30, color: p.onAccent, strokeWidth: 2.8),
       );
     } else {
-      icon = SizedBox(
-        height: 34,
-        child: Center(
-          child: AnimatedScale(
-            scale: selected ? 1.08 : 1,
-            duration: fast,
-            curve: Curves.easeOutCubic,
-            child: AppIcon(slot.icon, size: 24, color: color, strokeWidth: selected ? 2.3 : 1.8),
-          ),
-        ),
+      // The badge wraps only the 24px glyph (not the full-width slot), so it sits right on the icon corner.
+      Widget glyph = AnimatedScale(
+        scale: selected ? 1.08 : 1,
+        duration: fast,
+        curve: Curves.easeOutCubic,
+        child: AppIcon(slot.icon, size: 24, color: color, strokeWidth: selected ? 2.3 : 1.8),
       );
-      if (decorate != null) icon = decorate!(icon);
+      if (decorate != null) glyph = decorate!(glyph);
+      icon = SizedBox(height: 34, child: Center(child: glyph));
     }
 
     return Semantics(

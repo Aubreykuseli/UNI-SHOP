@@ -19,6 +19,8 @@ import '../home/data/listings_repository.dart';
 import '../listings/listing_detail_screen.dart';
 import 'post_wizard_screen.dart';
 import '../../core/ui/listing_placeholder.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../../core/realtime/topic_bus.dart';
 
 /// A seller's own listings, opened from the dashboard: filter by status, edit, mark sold,
 /// archive or delete. Browsing everyone's listings is the Browse tab.
@@ -39,12 +41,17 @@ class _MyListingsState extends State<MyListingsScreen> {
   );
   BillingSummary? _billing;
   String? _statusFilter; // null = all, otherwise active | sold | archived
+  late final LiveSubscription _live;
 
   @override
   void initState() {
     super.initState();
     _feed.refresh();
     _loadBilling();
+    // A listing changed (sold, hidden when the plan ends, edited elsewhere) or the plan changed.
+    _live = liveRefresh({Topic.listings, Topic.billing}, () async {
+      await Future.wait([_feed.refreshSilently(), _loadBilling()]);
+    });
     _scroll.addListener(() {
       final pos = _scroll.position;
       if (pos.pixels >= pos.maxScrollExtent - 500) _feed.loadMore();
@@ -53,6 +60,7 @@ class _MyListingsState extends State<MyListingsScreen> {
 
   @override
   void dispose() {
+    _live.cancel();
     _scroll.dispose();
     _feed.dispose();
     super.dispose();
@@ -125,7 +133,7 @@ class _MyListingsState extends State<MyListingsScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final hidden = _billing != null && !_billing!.hasAccess;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('My listings', style: context.text.titleLarge),
         centerTitle: false,
@@ -192,9 +200,9 @@ class _MyListingsState extends State<MyListingsScreen> {
                   ),
                 switch (_feed.status) {
                   FeedStatus.loading => SliverList.builder(itemCount: 4, itemBuilder: (_, __) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 84))),
-                  FeedStatus.error => SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load your listings', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _feed.refresh)),
+                  FeedStatus.error => SliverFillRemaining(hasScrollBody: false, child: StateMessage.loadFailed(what: 'your listings', onRetry: _feed.refresh)),
                   _ => _feed.items.isEmpty
-                      ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.store, title: 'No listings yet', message: 'Post your first product or service. It takes about two minutes.', actionLabel: 'Create a listing', onAction: _newListing))
+                      ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.tag, title: 'No listings yet', message: 'Post your first product or service. It takes about two minutes.', actionLabel: 'Create a listing', onAction: _newListing))
                       : items.isEmpty
                           ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.search, title: 'Nothing here', message: 'You have no listings with this status.', actionLabel: 'Show all', onAction: () => setState(() => _statusFilter = null)))
                           : SliverList.separated(

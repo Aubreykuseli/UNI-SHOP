@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/di/service_locator.dart';
 import '../../../core/services/offline_cache.dart';
+import '../../auth/data/models.dart';
 import 'hero_listing.dart';
 import 'top_seller.dart';
 
@@ -22,6 +27,8 @@ class Listing {
     this.distanceKm,
     this.sortKey,
     this.status,
+    this.sellerName,
+    this.sellerAvatar,
   });
 
   final String id;
@@ -39,10 +46,15 @@ class Listing {
   final double? sortKey;
   final String? status;
 
+  /// Seller display name and avatar path, shown on the card. Null when not known.
+  final String? sellerName;
+  final String? sellerAvatar;
+
   Map<String, dynamic> toMap() => {
         'id': id, 'title': title, 'price': price, 'currency': currency, 'negotiable': negotiable, 'type': type,
         'image_paths': imagePaths, 'thumb_paths': thumbPaths, 'created_at': createdAt.toUtc().toIso8601String(),
         'seller_verified': sellerVerified, 'is_favorite': isFavorite, 'distance_km': distanceKm, 'sort_key': sortKey, 'status': status,
+        'seller_name': sellerName, 'seller_avatar': sellerAvatar,
       };
 
   factory Listing.fromMap(Map<String, dynamic> m) => Listing(
@@ -60,6 +72,8 @@ class Listing {
         distanceKm: (m['distance_km'] as num?)?.toDouble(),
         sortKey: (m['sort_key'] as num?)?.toDouble(),
         status: m['status'] as String?,
+        sellerName: (m['seller_name'] as String?)?.trim().isEmpty ?? true ? null : (m['seller_name'] as String).trim(),
+        sellerAvatar: m['seller_avatar'] as String?,
       );
 }
 
@@ -297,6 +311,18 @@ class ListingsRepository {
     return res.map((r) => TopSeller.fromMap(Map<String, dynamic>.from(r as Map))).toList();
   }
 
+  /// A page of sellers for the Sellers tab. [sort] is 'top', 'new' or 'rating'.
+  Future<List<TopSeller>> sellers({String? query, String? collegeId, String sort = 'top', int offset = 0, int limit = 20}) async {
+    final res = await _client.rpc('list_sellers', params: {
+      'p_query': query,
+      'p_college': collegeId,
+      'p_sort': sort,
+      'p_offset': offset,
+      'p_limit': limit,
+    }) as List;
+    return res.map((r) => TopSeller.fromMap(Map<String, dynamic>.from(r as Map))).toList();
+  }
+
   /// Products and services per top level category (what a buyer can see right now).
   Future<Map<String, TypeCount>> categoryCounts({String? collegeId}) async {
     final rows = await _client.rpc('category_listing_counts', params: {'p_college': collegeId}) as List;
@@ -376,7 +402,16 @@ class ListingsRepository {
       q = q.or('created_at.lt.$ts,and(created_at.eq.$ts,id.lt.${after.id})');
     }
     final rows = await q.order('created_at', ascending: false).order('id', ascending: false).limit(pageSize);
-    return rows.map<Listing>((r) => Listing.fromMap({...r, 'seller_verified': false, 'is_favorite': false})).toList();
+    final me = session.profile;
+    return rows
+        .map<Listing>((r) => Listing.fromMap({
+              ...r,
+              'seller_verified': me?.verification == VerificationStatus.verified,
+              'is_favorite': false,
+              'seller_name': me?.displayName,
+              'seller_avatar': me?.avatarPath,
+            }))
+        .toList();
   }
 
   /// Applies an edit to a published listing (the owner only; RLS enforces it).
@@ -435,8 +470,91 @@ class ListingFeedController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Set by a screen while the person is scrolled down the list. Quiet refreshes then wait in
+  /// [hasStaged] instead of moving the cards under their thumb; [applyStaged] shows them.
+  bool holdUpdates = false;
+  List<Listing>? _staged;
+  bool _stagedHasMore = false;
+  bool _silentBusy = false;
+  bool _silentDirty = false;
+
+  /// A newer list is waiting because the person is reading further down.
+  bool get hasStaged => _staged != null;
+
+  static String _signature(Iterable<Listing> l) => jsonEncode([for (final x in l) x.toMap()]);
+
+  /// Reloads from the server without any loading state, so cards update in place with no flicker.
+  /// If the person had scrolled through several pages they are all reloaded (up to six), so the list
+  /// does not jump. Does nothing if nothing changed. Safe to call as often as needed.
+  Future<void> refreshSilently() async {
+    if (_disposed) return;
+    if (status == FeedStatus.loading) return; // a full load is already under way and will be fresh
+    if (status == FeedStatus.error) return refresh(); // nothing to keep on screen, so show the normal load
+    if (status == FeedStatus.loadingMore || _silentBusy) {
+      _silentDirty = true;
+      return;
+    }
+    _silentBusy = true;
+    final gen = _generation;
+    try {
+      final want = items.length;
+      final fresh = <Listing>[];
+      Listing? cursor;
+      var more = true;
+      for (var i = 0; i < 6 && more; i++) {
+        final page = await _loader(cursor);
+        if (gen != _generation || _disposed) return;
+        fresh.addAll(page);
+        more = page.length >= ListingsRepository.pageSize;
+        if (page.isEmpty) break;
+        cursor = page.last;
+        if (fresh.length >= want) break;
+      }
+      if (status != FeedStatus.ready) return;
+      if (!fromCache && _signature(fresh) == _signature(items)) {
+        _staged = null;
+        return;
+      }
+      if (holdUpdates && !fromCache && items.isNotEmpty) {
+        _staged = fresh;
+        _stagedHasMore = more;
+        _notify();
+        return;
+      }
+      _apply(fresh, more);
+    } catch (e) {
+      debugPrint('[feed] quiet refresh failed: ${e.runtimeType}: $e'); // the list on screen stays as it is
+    } finally {
+      _silentBusy = false;
+      if (_silentDirty && !_disposed) {
+        _silentDirty = false;
+        unawaited(refreshSilently());
+      }
+    }
+  }
+
+  void _apply(List<Listing> fresh, bool more) {
+    items
+      ..clear()
+      ..addAll(fresh);
+    hasMore = more;
+    fromCache = false;
+    status = FeedStatus.ready;
+    _staged = null;
+    if (cacheKey != null) cache?.put(cacheKey!, [for (final l in fresh.take(ListingsRepository.pageSize)) l.toMap()]);
+    _notify();
+  }
+
+  /// Shows the list that was waiting while the person was reading further down.
+  void applyStaged() {
+    final s = _staged;
+    if (s == null) return;
+    _apply(s, _stagedHasMore);
+  }
+
   Future<void> refresh() async {
     final gen = ++_generation;
+    _staged = null;
     status = FeedStatus.loading;
     hasMore = true;
     _notify();
@@ -485,6 +603,10 @@ class ListingFeedController extends ChangeNotifier {
       status = FeedStatus.ready; // keep what we have; the next scroll retries
     }
     _notify();
+    if (_silentDirty && !_disposed) {
+      _silentDirty = false;
+      unawaited(refreshSilently());
+    }
   }
 
   /// Local update used by the favorite heart so the grid reflects it without a reload.
@@ -496,6 +618,7 @@ class ListingFeedController extends ChangeNotifier {
       id: l.id, title: l.title, price: l.price, currency: l.currency, negotiable: l.negotiable, type: l.type,
       imagePaths: l.imagePaths, thumbPaths: l.thumbPaths, createdAt: l.createdAt, sellerVerified: l.sellerVerified,
       isFavorite: on, distanceKm: l.distanceKm, sortKey: l.sortKey, status: l.status,
+      sellerName: l.sellerName, sellerAvatar: l.sellerAvatar,
     );
     _notify();
   }

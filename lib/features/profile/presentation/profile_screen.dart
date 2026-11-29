@@ -4,6 +4,7 @@ import '../../../core/di/service_locator.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/ui/icons.dart';
 import 'profile_tab.dart';
+import '../../../core/ui/app_scaffold.dart';
 
 /// The profile page, opened from the avatar in the top bar.
 class ProfileScreen extends StatefulWidget {
@@ -34,7 +35,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Profile', style: context.text.titleLarge),
         centerTitle: false,

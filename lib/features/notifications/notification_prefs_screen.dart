@@ -8,6 +8,7 @@ import '../../core/ui/layout.dart';
 import '../../core/ui/powered_by.dart';
 import '../../core/utils/errors.dart';
 import 'notifications_repository.dart';
+import '../../core/ui/app_scaffold.dart';
 
 class NotificationPrefsScreen extends StatefulWidget {
   const NotificationPrefsScreen({super.key});
@@ -55,7 +56,7 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final prefs = _prefs;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Alert settings', style: context.text.titleLarge),
         leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),

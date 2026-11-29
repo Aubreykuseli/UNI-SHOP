@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import '../../../core/utils/formatters.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/di/service_locator.dart';
@@ -17,11 +14,11 @@ import 'home_tab.dart';
 import '../../chat/conversations_screen.dart';
 import '../../notifications/badge_controller.dart';
 import '../../listings/listings_tab.dart';
-import '../../notifications/notifications_screen.dart';
+import 'sellers_screen.dart';
 import '../../posting/post_wizard_screen.dart';
 
 /// Bottom navigation on phones, a rail on tablets and landscape.
-/// Home, Browse, Post, Messages and Alerts. Guests can use Home and Browse; the rest asks them to sign in.
+/// Home, Browse, Post, Messages and Sellers. Alerts live in the top bar bell. Guests can use Home and Browse; the rest asks them to sign in.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -31,8 +28,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
-  bool _offline = false;
-  StreamSubscription<List<ConnectivityResult>>? _sub;
 
   static const _postIndex = 2;
   static const _browseIndex = 1;
@@ -43,13 +38,12 @@ class _HomeShellState extends State<HomeShell> {
     (AppIcons.compass, 'Browse', false),
     (AppIcons.plus, 'Post', true),
     (AppIcons.message, 'Messages', true),
-    (AppIcons.bell, 'Alerts', true),
+    (AppIcons.users, 'Sellers', false),
   ];
 
   static const _reasons = {
     2: 'Create an account to post products and services.',
     3: 'Create an account to message buyers and sellers.',
-    4: 'Create an account to see your alerts.',
   };
 
   int _listingsEpoch = 0;
@@ -58,28 +52,15 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     AppNavigator.markReady();
-    Connectivity().checkConnectivity().then(_setConnectivity);
-    _sub = Connectivity().onConnectivityChanged.listen(_setConnectivity);
-  }
-
-  void _setConnectivity(List<ConnectivityResult> r) {
-    final off = r.isEmpty || r.every((e) => e == ConnectivityResult.none);
-    if (mounted && off != _offline) setState(() => _offline = off);
-  }
-
-  @override
-  void dispose() {
-    _sub?.cancel();
-    super.dispose();
   }
 
   Widget _badged(int i, Widget icon, AppPalette p) {
-    if (i != 3 && i != 4) return icon;
+    if (i != 3) return icon;
     return ListenableBuilder(
       listenable: locator<BadgeController>(),
       builder: (_, __) {
         final badges = locator<BadgeController>();
-        final n = i == 3 ? badges.unreadMessages : badges.unreadNotifications;
+        final n = badges.unreadMessages;
         return Badge(
           isLabelVisible: n > 0,
           label: Text(formatCount(n)),
@@ -146,36 +127,11 @@ class _HomeShellState extends State<HomeShell> {
           ListingsTab(key: ValueKey(_listingsEpoch)),
           const SizedBox.shrink(), // Post is an action, see _post
           session.signedIn ? const ConversationsScreen() : const SizedBox.shrink(),
-          session.signedIn ? const NotificationsScreen() : const SizedBox.shrink(),
+          const SellersScreen(),
         ];
         final body = Column(
           children: [
-            if (_offline)
-              Semantics(
-                liveRegion: true,
-                child: Container(
-                  width: double.infinity,
-                  color: p.ink,
-                  padding: EdgeInsets.fromLTRB(Space.lg, MediaQuery.paddingOf(context).top + Space.sm, Space.lg, Space.sm),
-                  child: Row(
-                    children: [
-                      AppIcon(AppIcons.wifiOff, size: 18, color: p.bg),
-                      const SizedBox(width: Space.md),
-                      Expanded(
-                        child: Text('You are offline. Showing what was already loaded.',
-                            style: context.text.bodySmall?.copyWith(color: p.bg, fontWeight: FontWeight.w700)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: _offline,
-                child: IndexedStack(index: index, children: pages),
-              ),
-            ),
+            Expanded(child: IndexedStack(index: index, children: pages)),
           ],
         );
 

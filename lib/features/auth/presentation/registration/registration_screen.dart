@@ -11,6 +11,7 @@ import '../../data/auth_repository.dart';
 import '../../data/profile_repository.dart';
 import 'registration_controller.dart';
 import 'wizard_steps.dart';
+import '../../../../core/ui/app_scaffold.dart';
 
 /// The sign up wizard. Also runs "finish profile" for social sign in and the
 /// seller upgrade flow, with the same steps and the same validation.
@@ -148,7 +149,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_c.isFirst && !_c.busy) _c.goBack();
       },
-      child: Scaffold(
+      child: AppScaffold(
         body: SafeArea(
           child: Column(
             children: [

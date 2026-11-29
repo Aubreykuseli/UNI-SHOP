@@ -12,6 +12,8 @@ import '../data/listings_repository.dart';
 import '../../listings/search_screen.dart';
 import 'category_counts.dart';
 import 'top_bar_actions.dart';
+import '../../../core/ui/app_scaffold.dart';
+import '../../../core/realtime/topic_bus.dart';
 
 class CategoriesTab extends StatefulWidget {
   const CategoriesTab({super.key});
@@ -23,11 +25,36 @@ class CategoriesTab extends StatefulWidget {
 class _CategoriesTabState extends State<CategoriesTab> {
   late Future<List<Category>> _future = locator<CatalogRepository>().categories();
   late Future<CategoryCounts> _counts = CategoryCounts.load(locator<ListingsRepository>());
+  late final LiveSubscription _live;
+  late final LiveSubscription _liveCatalog;
+
+  @override
+  void initState() {
+    super.initState();
+    _live = liveRefresh({Topic.listings}, () {
+      if (mounted) setState(() => _counts = CategoryCounts.load(locator<ListingsRepository>()));
+    });
+    _liveCatalog = liveRefresh({Topic.catalog}, () {
+      if (mounted) {
+        setState(() {
+          _future = locator<CatalogRepository>().categories(refresh: true);
+          _counts = CategoryCounts.load(locator<ListingsRepository>());
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _live.cancel();
+    _liveCatalog.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(title: Text('Categories', style: context.text.titleLarge), centerTitle: false, actions: const [TopBarActions()]),
       body: FutureBuilder<List<Category>>(
         future: _future,
@@ -45,18 +72,18 @@ class _CategoriesTabState extends State<CategoriesTab> {
             );
           }
           if (snap.hasError) {
-            return StateMessage(
-              icon: AppIcons.wifiOff,
-              title: 'Could not load categories',
-              message: 'Check your connection and try again.',
-              actionLabel: 'Try again',
-              onAction: () => setState(() {
+            return StateMessage.loadFailed(
+              what: 'categories',
+              onRetry: () => setState(() {
                 _future = locator<CatalogRepository>().categories(refresh: true);
                 _counts = CategoryCounts.load(locator<ListingsRepository>());
               }),
             );
           }
           final cats = snap.data!;
+          // Tile text grows with the font size up to 1.3x, and the tile height follows it exactly.
+          final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+          final tileHeight = (Space.md * 2 + scaler.scale(16) * 1.3 + 2 * scaler.scale(12) * 1.3 + 4).clamp(84.0, 140.0);
           return FutureBuilder<CategoryCounts>(
             future: _counts,
             builder: (context, countSnap) {
@@ -71,17 +98,19 @@ class _CategoriesTabState extends State<CategoriesTab> {
                 child: GridView.builder(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(Space.lg),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 300,
                     mainAxisSpacing: Space.md,
                     crossAxisSpacing: Space.md,
-                    mainAxisExtent: 84,
+                    mainAxisExtent: tileHeight,
                   ),
                   itemCount: cats.length,
                   itemBuilder: (_, i) {
                     final c = cats[i];
                     final sub = counts == null ? null : typeCountText(counts.byCategory[c.id] ?? const TypeCount());
-                    return Semantics(
+                    return MediaQuery(
+                      data: MediaQuery.of(context).copyWith(textScaler: scaler),
+                      child: Semantics(
                       button: true,
                       label: sub == null ? c.name : '${c.name}, $sub',
                       excludeSemantics: true,
@@ -112,7 +141,7 @@ class _CategoriesTabState extends State<CategoriesTab> {
                           ),
                         ),
                       ),
-                    );
+                    ));
                   },
                 ),
               );

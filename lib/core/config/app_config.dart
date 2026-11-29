@@ -14,7 +14,7 @@ abstract final class AppConfig {
   /// Sentry DSN is a public client identifier. Leave empty to disable Sentry.
   static const String sentryDsn = '';
 
-  /// Deep link used by Google and Facebook sign in. Must match the Android
+  /// Deep link used by Google sign in. Must match the Android
   /// intent filter, the iOS URL scheme and the Supabase Auth redirect allow list.
   static const String oauthRedirect = 'com.mtechsystems.unishop://login-callback/';
 

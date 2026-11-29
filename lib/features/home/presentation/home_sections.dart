@@ -87,6 +87,15 @@ class TopSellersSection extends StatelessWidget {
 
   static const _cardWidth = 148.0;
 
+  /// Seller text grows with the font size only up to this much, so cards stay compact.
+  static const maxTextScale = 1.2;
+
+  static TextScaler scalerOf(BuildContext context) => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxTextScale);
+
+  /// Card height: border, padding, avatar, then single-line text rows of fixed line height.
+  static double cardHeight(TextScaler s) =>
+      2 /* border */ + 4 /* slack for font rounding */ + Space.md * 2 + 56 + Space.sm + s.scale(14.5) * 1.3 + 2 + s.scale(12) * 1.4 + 2 + s.scale(12) * 1.3 + 2 + s.scale(12) * 1.3 + 2;
+
   @override
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
@@ -103,13 +112,13 @@ class TopSellersSection extends StatelessWidget {
                 child: Semantics(header: true, child: Text('Top sellers', style: context.text.titleLarge)),
               ),
               SizedBox(
-                height: 200,
+                height: cardHeight(scalerOf(context)) + Space.sm * 2,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
                   itemCount: items?.length ?? 3,
                   separatorBuilder: (_, __) => const SizedBox(width: Space.md),
-                  itemBuilder: (_, i) => SizedBox(width: _cardWidth, child: items == null ? const Skeleton() : _SellerCard(seller: items[i])),
+                  itemBuilder: (_, i) => SizedBox(width: _cardWidth, height: cardHeight(scalerOf(context)), child: items == null ? const Skeleton() : _SellerCard(seller: items[i])),
                 ),
               ),
             ],
@@ -130,7 +139,10 @@ class _SellerCard extends StatelessWidget {
     final p = context.palette;
     final listings = '${seller.listingCount} ${seller.listingCount == 1 ? 'listing' : 'listings'}';
     final rating = seller.hasRating ? '${seller.ratingAvg.toStringAsFixed(1)} (${seller.ratingCount})' : 'New seller';
-    return Semantics(
+    final scaler = TopSellersSection.scalerOf(context);
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: scaler),
+      child: Semantics(
       button: true,
       excludeSemantics: true,
       label: [
@@ -153,21 +165,24 @@ class _SellerCard extends StatelessWidget {
             children: [
               UserAvatar(name: seller.name, path: seller.avatarPath, size: 56),
               const SizedBox(height: Space.sm),
-              Text(seller.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: context.text.titleMedium?.copyWith(fontSize: 14.5)),
+              Text(seller.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, strutStyle: const StrutStyle(fontSize: 14.5, height: 1.3, forceStrutHeight: true), style: context.text.titleMedium?.copyWith(fontSize: 14.5, height: 1.3)),
               const SizedBox(height: 2),
-              VerifiedBadge(verified: seller.verified),
+              SizedBox(height: scaler.scale(12) * 1.4, child: FittedBox(fit: BoxFit.scaleDown, child: VerifiedBadge(verified: seller.verified))),
               const SizedBox(height: 2),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                if (seller.hasRating) ...[AppIcon(AppIcons.star, size: 14, color: Brand.orange, filled: true), const SizedBox(width: 4)],
-                Flexible(child: Text(rating, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall)),
-              ]),
+              SizedBox(
+                height: scaler.scale(12) * 1.3,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (seller.hasRating) ...[AppIcon(AppIcons.star, size: 14, color: Brand.orange, filled: true), const SizedBox(width: 4)],
+                  Flexible(child: Text(rating, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: const StrutStyle(fontSize: 12, height: 1.3, forceStrutHeight: true), style: context.text.bodySmall?.copyWith(fontSize: 12, height: 1.3))),
+                ]),
+              ),
               const SizedBox(height: 2),
-              Text(listings, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: p.muted)),
+              Text(listings, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: const StrutStyle(fontSize: 12, height: 1.3, forceStrutHeight: true), style: context.text.bodySmall?.copyWith(fontSize: 12, height: 1.3, color: p.muted)),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

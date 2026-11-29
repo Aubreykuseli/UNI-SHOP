@@ -41,6 +41,8 @@ class Profile {
     this.campusName,
     this.sellerDisplayName,
     this.sellerWhatsapp,
+    this.sellerMeetingArea,
+    this.sellerCategoryIds = const [],
     this.verification = VerificationStatus.notVerified,
     this.profileCompleted = false,
     this.createdAt,
@@ -62,6 +64,8 @@ class Profile {
   final String? campusName;
   final String? sellerDisplayName;
   final String? sellerWhatsapp;
+  final String? sellerMeetingArea;
+  final List<String> sellerCategoryIds;
   final VerificationStatus verification;
   final bool profileCompleted;
   final DateTime? createdAt;
@@ -92,6 +96,8 @@ class Profile {
       campusName: campus?['name'] as String?,
       sellerDisplayName: m['seller_display_name'] as String?,
       sellerWhatsapp: m['seller_whatsapp'] as String?,
+      sellerMeetingArea: m['seller_meeting_area'] as String?,
+      sellerCategoryIds: ((m['seller_category_ids'] as List?) ?? const []).map((e) => e.toString()).toList(),
       verification: VerificationStatus.parse(m['verification_status'] as String?),
       profileCompleted: (m['profile_completed'] as bool?) ?? false,
       createdAt: m['created_at'] == null ? null : DateTime.parse(m['created_at'] as String).toLocal(),

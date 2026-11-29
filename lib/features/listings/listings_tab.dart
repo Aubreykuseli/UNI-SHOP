@@ -8,6 +8,7 @@ import '../../core/services/geo_service.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
+import '../../core/ui/new_listings_pill.dart';
 import '../../core/utils/formatters.dart';
 import '../auth/data/catalog_repository.dart';
 import '../auth/data/models.dart';
@@ -18,6 +19,8 @@ import '../home/presentation/listing_grid.dart';
 import '../home/presentation/no_results_suggestions.dart';
 import '../home/presentation/top_bar_actions.dart';
 import 'filters_sheet.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../../core/realtime/topic_bus.dart';
 
 /// The Browse tab: every active listing, products and services together, with
 /// a type switch, category chips with counters, removable filter chips, sorting
@@ -42,6 +45,8 @@ class _ListingsTabState extends State<ListingsTab> {
   late Future<List<Category>> _categories = locator<CatalogRepository>().categories();
   late Future<CategoryCounts> _counts = CategoryCounts.load(_repo, collegeId: _filters.collegeId);
   late Future<TypeCount?> _totals = _loadTotals();
+  late final LiveSubscription _live;
+  late final LiveSubscription _liveCatalog;
 
   static const _conditions = {'new': 'New', 'like_new': 'Like new', 'used': 'Used', 'for_parts': 'For parts'};
 
@@ -53,12 +58,33 @@ class _ListingsTabState extends State<ListingsTab> {
       if (pos.pixels >= pos.maxScrollExtent - 600) _feed.loadMore();
       final show = pos.pixels > 700;
       if (show != _showTop) setState(() => _showTop = show);
+      _feed.holdUpdates = pos.pixels > 300;
+      if (!_feed.holdUpdates && _feed.hasStaged) _feed.applyStaged();
     });
     _feed.refresh();
+    // Live: results, counters and favourites follow the server without pulling to refresh.
+    _live = liveRefresh({Topic.listings, Topic.favorites}, _onLive, every: const Duration(seconds: 5));
+    _liveCatalog = liveRefresh({Topic.catalog}, _onLiveCatalog);
+  }
+
+  void _onLive() {
+    if (!mounted) return;
+    _feed.refreshSilently();
+    setState(_reloadCounts);
+  }
+
+  void _onLiveCatalog() {
+    if (!mounted) return;
+    setState(() {
+      _categories = locator<CatalogRepository>().categories(refresh: true);
+      _reloadCounts();
+    });
   }
 
   @override
   void dispose() {
+    _live.cancel();
+    _liveCatalog.cancel();
     _debounce?.cancel();
     _scroll.dispose();
     _text.dispose();
@@ -172,7 +198,7 @@ class _ListingsTabState extends State<ListingsTab> {
     final p = context.palette;
     final extras = _filters.activeCount - (_filters.type != null ? 1 : 0) - (_filters.categoryId != null ? 1 : 0);
     final chips = _activeChips();
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Browse', style: context.text.titleLarge),
         centerTitle: false,
@@ -192,7 +218,8 @@ class _ListingsTabState extends State<ListingsTab> {
               child: AppIcon(AppIcons.arrowUp, color: p.onAccent),
             )
           : null,
-      body: RefreshIndicator(
+      body: Stack(fit: StackFit.expand, children: [
+        RefreshIndicator(
         color: p.primary,
         onRefresh: () async {
           Haptic.tap();
@@ -317,7 +344,7 @@ class _ListingsTabState extends State<ListingsTab> {
                 SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0), child: InlineNotice(_note!, isError: false))),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.sm),
+                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
                   child: Row(children: [
                     Expanded(
                       child: Text(
@@ -341,14 +368,20 @@ class _ListingsTabState extends State<ListingsTab> {
                     _apply(_filters.copyWith(query: t), recount: false);
                   },
                 ),
-                emptyTitle: 'No listings yet',
-                emptyMessage: 'Products and services posted by students will show up here.',
               ),
               const SliverToBoxAdapter(child: SizedBox(height: Space.xl)),
             ],
           ),
         ),
       ),
+        NewListingsPill(
+          feed: _feed,
+          onTap: () {
+            _feed.applyStaged();
+            _scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+          },
+        ),
+      ]),
     );
   }
 }

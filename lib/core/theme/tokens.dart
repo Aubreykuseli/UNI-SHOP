@@ -26,6 +26,9 @@ abstract final class Brand {
   static const Color navy = Color(0xFF1E3550);
   static const Color orange = Color(0xFFFF7A00);
   static const Color orangeDeep = Color(0xFFB84A00);
+
+  /// Blue double tick: the message was opened.
+  static const Color readTick = Color(0xFF2F80ED);
 }
 
 @immutable

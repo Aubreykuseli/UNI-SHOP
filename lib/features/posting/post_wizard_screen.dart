@@ -21,6 +21,8 @@ import '../billing/renew_prompt.dart';
 import '../home/data/listings_repository.dart';
 import 'location_picker_screen.dart';
 import 'post_controller.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../billing/billing_screen.dart';
 
 /// Six step posting wizard. Product and service share the flow; the fields change with the type.
 class PostWizardScreen extends StatefulWidget {
@@ -47,7 +49,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
     ('What are you posting?', 'Pick one. You can switch before you publish.'),
     ('The basics', 'A clear title and the right category help buyers find you.'),
     ('Details', 'Describe it honestly and set your price.'),
-    ('Photos', 'Add up to 4 photos. The first one is the cover.'),
+    ('Photos', 'Add photos of your item. The first one is the cover.'),
     ('Location and contact', 'Where buyers can meet you and how they reach you.'),
     ('Review and publish', 'Check everything before it goes live.'),
   ];
@@ -72,6 +74,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
     try {
       final s = await locator<BillingRepository>().summary();
       if (!mounted) return;
+      _c.setPhotoLimit(s.photoLimit);
       if (widget.editing == null && !s.canPost) {
         setState(() {
           _hasAccess = false;
@@ -180,7 +183,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
     final p = context.palette;
     if (_checking) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (!_hasAccess) {
-      return Scaffold(
+      return AppScaffold(
         appBar: AppBar(leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.pop(context), icon: AppIcon(AppIcons.arrowLeft, color: p.ink))),
         body: const SafeArea(child: Padding(padding: EdgeInsets.all(Space.xl), child: Align(alignment: Alignment.topCenter, child: RenewPrompt(title: 'Free listing limit reached', message: 'You have 4 live listings, the free limit for products and services together. Choose a plan to post more, or mark a listing as sold or archive it to free a slot. Your drafts are saved.')))),
       );
@@ -198,7 +201,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_c.busy) _c.goBack();
       },
-      child: Scaffold(
+      child: AppScaffold(
         body: SafeArea(
           child: Column(children: [
             ContentWidth(
@@ -221,7 +224,10 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
               ]),
             ),
             Expanded(
-              child: SingleChildScrollView(
+              // Centred between the progress bar and the buttons, like the sign in and sign up screens.
+              // Taller steps (photos, details) fill the space and scroll.
+              child: Center(
+                child: SingleChildScrollView(
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 child: ContentWidth(
                   child: AnimatedSwitcher(
@@ -242,6 +248,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
                     ),
                   ),
                 ),
+              ),
               ),
             ),
             Container(
@@ -284,7 +291,7 @@ class _TypeStep extends StatelessWidget {
     return Column(children: [
       _Choice(icon: AppIcons.bag, title: 'A product', body: 'Something you want to sell: books, electronics, clothes, furniture.', selected: c.draft.type == 'product', onTap: locked ? () {} : () => c.setType('product')),
       const SizedBox(height: Space.md),
-      _Choice(icon: AppIcons.store, title: 'A service', body: 'Something you do for others: tutoring, printing, repairs, delivery.', selected: c.draft.type == 'service', onTap: locked ? () {} : () => c.setType('service')),
+      _Choice(icon: AppIcons.wrench, title: 'A service', body: 'Something you do for others: tutoring, printing, repairs, delivery.', selected: c.draft.type == 'service', onTap: locked ? () {} : () => c.setType('service')),
     ]);
   }
 }
@@ -429,20 +436,32 @@ class _BasicsStepState extends State<_BasicsStep> {
           initialValue: c.isService ? c.draft.pricingModel : c.draft.condition,
           validator: (_) => (c.isService ? c.draft.pricingModel : c.draft.condition) == null ? (c.isService ? 'Choose a pricing model.' : 'Choose a condition.') : null,
           builder: (state) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(spacing: Space.sm, runSpacing: Space.sm, children: [
-              for (final o in c.isService
+            Builder(builder: (context) {
+              final options = c.isService
                   ? const [('fixed', 'Fixed price'), ('hourly', 'Per hour'), ('daily', 'Per day'), ('negotiable', 'Negotiable')]
-                  : const [('new', 'New'), ('like_new', 'Like new'), ('used', 'Used'), ('for_parts', 'For parts')])
-                _Pill(
-                  label: o.$2,
-                  selected: (c.isService ? c.draft.pricingModel : c.draft.condition) == o.$1,
-                  onTap: () {
-                    c.isService ? c.draft.pricingModel = o.$1 : c.draft.condition = o.$1;
-                    c.touch();
-                    state.didChange(o.$1);
-                  },
-                ),
-            ]),
+                  : const [('new', 'New'), ('like_new', 'Like new'), ('used', 'Used'), ('for_parts', 'For parts')];
+              final current = c.isService ? c.draft.pricingModel : c.draft.condition;
+              Widget pill((String, String) o) => _Pill(
+                    label: o.$2,
+                    selected: current == o.$1,
+                    onTap: () {
+                      c.isService ? c.draft.pricingModel = o.$1 : c.draft.condition = o.$1;
+                      c.touch();
+                      state.didChange(o.$1);
+                    },
+                  );
+              // Two rows of two, equal widths.
+              return Column(children: [
+                for (var i = 0; i < options.length; i += 2) ...[
+                  if (i > 0) const SizedBox(height: Space.sm),
+                  Row(children: [
+                    Expanded(child: pill(options[i])),
+                    const SizedBox(width: Space.sm),
+                    Expanded(child: i + 1 < options.length ? pill(options[i + 1]) : const SizedBox.shrink()),
+                  ]),
+                ],
+              ]);
+            }),
             if (state.hasError) Padding(padding: const EdgeInsets.only(top: Space.sm), child: Text(state.errorText!, style: context.text.bodySmall?.copyWith(color: p.error, fontWeight: FontWeight.w700))),
           ]),
         ),
@@ -596,12 +615,15 @@ class _PhotosStepState extends State<_PhotosStep> {
   Future<void> _add(bool camera) async {
     setState(() => _picking = true);
     try {
-      final room = PostController.maxPhotos - c.photos.length;
+      final room = c.maxPhotos - c.photos.length;
       if (camera) {
         final one = await ImagePipeline.pickCamera();
         if (one != null) await c.addImages([one]);
+      } else if (room == 1) {
+        final one = await ImagePipeline.pickGalleryOne();
+        if (one != null) await c.addImages([one]);
       } else {
-        final many = await ImagePipeline.pickMany(limit: room);
+        final many = await ImagePipeline.pickMany(limit: room > 12 ? 12 : room);
         await c.addImages(many);
       }
     } catch (e) {
@@ -614,7 +636,7 @@ class _PhotosStepState extends State<_PhotosStep> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final full = c.photos.length >= PostController.maxPhotos;
+    final full = c.photos.length >= c.maxPhotos;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (c.photos.isNotEmpty) ...[
         SizedBox(
@@ -655,7 +677,29 @@ class _PhotosStepState extends State<_PhotosStep> {
         Expanded(child: AppButton(label: 'Camera', variant: AppButtonVariant.outlined, leading: AppIcon(AppIcons.camera, size: 18, color: p.ink), onPressed: (full || _picking) ? null : () => _add(true))),
       ]),
       const SizedBox(height: Space.md),
-      Text('${c.photos.length} of ${PostController.maxPhotos} photos. Photos are resized and stripped of location data before upload.', style: context.text.bodySmall),
+      Text(c.unlimitedPhotos ? '${c.photos.length} photos. Your plan has no photo limit.' : '${c.photos.length} of ${c.maxPhotos} photos on the free plan.', style: context.text.bodySmall),
+      if (!c.unlimitedPhotos) ...[
+        const SizedBox(height: Space.sm),
+        Semantics(
+          button: true,
+          label: 'Subscribe for unlimited photos',
+          child: InkWell(
+            borderRadius: Radii.rSm,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BillingScreen())),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.sm),
+              child: Row(children: [
+                AppIcon(AppIcons.card, size: 18, color: p.link),
+                const SizedBox(width: Space.sm),
+                Expanded(child: Text('Subscribe to add as many photos as you need.', style: context.text.labelLarge?.copyWith(color: p.link))),
+                AppIcon(AppIcons.chevronRight, size: 18, color: p.link),
+              ]),
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: Space.sm),
+      Text('Photos are resized and stripped of location data before upload.', style: context.text.bodySmall),
     ]);
   }
 }

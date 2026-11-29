@@ -1,6 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/di/service_locator.dart';
@@ -18,10 +20,13 @@ import '../../auth/data/profile_repository.dart';
 import '../../auth/presentation/auth_helpers.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
 import '../../chat/chat_repository.dart';
+import '../../chat/chat_screen.dart';
 import '../../home/data/listings_repository.dart';
 import '../../home/presentation/listing_grid.dart';
 import '../../listings/report_sheet.dart';
 import 'edit_profile_screen.dart';
+import '../../../core/ui/app_scaffold.dart';
+import '../../../core/realtime/topic_bus.dart';
 
 enum _Tab { listings, reviews, recommendations }
 
@@ -45,6 +50,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   bool _loading = true;
   bool _error = false;
   bool _busyRecommend = false;
+  bool _busyMessage = false;
+  bool _busyContact = false;
   _Tab _tab = _Tab.listings;
 
   final List<ReviewItem> _reviews = [];
@@ -55,11 +62,16 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   bool _recsMore = false;
   bool _loadingMore = false;
 
+  late final LiveSubscription _live;
+
   @override
   void initState() {
     super.initState();
     _load();
     _feed.refresh();
+    _live = liveRefresh({Topic.listings, Topic.reviews}, () async {
+      await Future.wait([_feed.refreshSilently(), _load(silent: true)]);
+    });
     _scroll.addListener(() {
       if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 500) _more();
     });
@@ -67,16 +79,19 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
 
   @override
   void dispose() {
+    _live.cancel();
     _scroll.dispose();
     _feed.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = false;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = false;
+      });
+    }
     try {
       final p = await _profiles.publicProfile(widget.userId);
       if (!mounted) return;
@@ -86,7 +101,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       });
     } catch (e, st) {
       reportError(e, st, where: 'public_profile');
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           _loading = false;
           _error = true;
@@ -173,6 +188,90 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     }
   }
 
+  Future<void> _message() async {
+    if (!await requireAuth(context, reason: 'Create an account to message sellers.')) return;
+    setState(() => _busyMessage = true);
+    try {
+      final id = await locator<ChatRepository>().startDirectConversation(widget.userId);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(conversationId: id)));
+    } catch (e, st) {
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+      reportError(e, st, where: 'start_direct_conversation');
+    } finally {
+      if (mounted) setState(() => _busyMessage = false);
+    }
+  }
+
+  Future<({String? whatsapp, String? meetingArea})?> _fetchContact() async {
+    if (!await requireAuth(context, reason: 'Create an account to contact sellers.')) return null;
+    setState(() => _busyContact = true);
+    try {
+      return await _profiles.contact(widget.userId);
+    } catch (e, st) {
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+      reportError(e, st, where: 'profile_contact');
+      return null;
+    } finally {
+      if (mounted) setState(() => _busyContact = false);
+    }
+  }
+
+  Future<void> _whatsapp() async {
+    final c = await _fetchContact();
+    if (c == null || !mounted) return;
+    final number = c.whatsapp;
+    if (number == null || number.isEmpty) {
+      showAppSnack(context, 'This seller has no WhatsApp number on file. Use Message instead.', isError: true);
+      return;
+    }
+    final text = 'Hi ${_p?.name ?? ''}, I found you on UNI-SHOP. ${AppConfig.profileBaseUrl}/${widget.userId}';
+    final ok = await launchUrl(Uri.parse('https://wa.me/${number.replaceAll('+', '')}?text=${Uri.encodeComponent(text)}'), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) showAppSnack(context, 'WhatsApp could not be opened on this phone.', isError: true);
+  }
+
+  Future<void> _showContact() async {
+    final c = await _fetchContact();
+    if (c == null || !mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final p = ctx.palette;
+        Widget row(String icon, String label, String value, {VoidCallback? onTap, String? action}) => ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              leading: AppIcon(icon, color: p.ink),
+              title: Text(value, style: ctx.text.titleMedium),
+              subtitle: Text(label, style: ctx.text.bodySmall),
+              trailing: action == null ? null : Text(action, style: ctx.text.labelMedium?.copyWith(color: p.link)),
+              onTap: onTap,
+            );
+        final number = c.whatsapp;
+        final area = c.meetingArea;
+        return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm), child: Text('Contact details', style: ctx.text.titleLarge)),
+            if (number != null && number.isNotEmpty)
+              row(AppIcons.whatsapp, 'WhatsApp', number, action: 'Copy', onTap: () async {
+                await Clipboard.setData(ClipboardData(text: number));
+                if (ctx.mounted) {
+                  Navigator.pop(ctx);
+                  showAppSnack(context, 'Number copied.');
+                }
+              }),
+            if (area != null && area.isNotEmpty) row(AppIcons.mapPin, 'Usual meeting spot', area),
+            if ((number == null || number.isEmpty) && (area == null || area.isEmpty))
+              Padding(padding: const EdgeInsets.all(Space.lg), child: Text('This seller has not shared contact details. Use Message instead.', style: ctx.text.bodyMedium)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
+              child: Text('Never pay in advance. Meet in a public place on campus.', style: ctx.text.bodySmall),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
   Future<void> _toggleBlock() async {
     if (!await requireAuth(context, reason: 'Create an account to block people.')) return;
     final p = _p!;
@@ -190,7 +289,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final profile = _p;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
         actions: profile == null
@@ -219,7 +318,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       body: _loading
           ? const _ProfileSkeleton()
           : _error
-              ? StateMessage(icon: AppIcons.wifiOff, title: 'Could not load this profile', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load)
+              ? StateMessage.loadFailed(what: 'this profile', onRetry: _load)
               : profile == null
                   ? const StateMessage(icon: AppIcons.user, title: 'Profile not available', message: 'This person may have left UNI-SHOP or not finished setting up.')
                   : RefreshIndicator(
@@ -234,20 +333,22 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           controller: _scroll,
                           physics: const AlwaysScrollableScrollPhysics(),
                           slivers: [
-                            SliverToBoxAdapter(child: _Header(profile: profile, busy: _busyRecommend, onRecommend: _toggleRecommend, onEdit: () async {
+                            SliverToBoxAdapter(child: _Header(profile: profile, busy: _busyRecommend, busyMessage: _busyMessage, busyContact: _busyContact, onRecommend: _toggleRecommend, onMessage: _message, onWhatsapp: _whatsapp, onContact: _showContact, onEdit: () async {
                               await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EditProfileScreen()));
                               _load();
                             })),
                             SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg),
-                                child: Wrap(spacing: Space.sm, runSpacing: Space.sm, children: [
-                                  _TabPill(label: 'Listings (${formatCount(profile.listingCount)})', selected: _tab == _Tab.listings, onTap: () => _selectTab(_Tab.listings)),
-                                  _TabPill(label: 'Reviews (${formatCount(profile.ratingCount)})', selected: _tab == _Tab.reviews, onTap: () => _selectTab(_Tab.reviews)),
-                                  _TabPill(label: 'Recommended by (${formatCount(profile.recommendCount)})', selected: _tab == _Tab.recommendations, onTap: () => _selectTab(_Tab.recommendations)),
-                                ]),
+                              child: _InlineTabs(
+                                selected: _tab.index,
+                                onSelect: (i) => _selectTab(_Tab.values[i]),
+                                labels: [
+                                  ('Listings', formatCount(profile.listingCount)),
+                                  ('Reviews', formatCount(profile.ratingCount)),
+                                  ('Recommended', formatCount(profile.recommendCount)),
+                                ],
                               ),
                             ),
+                            const SliverToBoxAdapter(child: SizedBox(height: Space.md)),
                             ..._content(profile),
                             const SliverToBoxAdapter(child: SizedBox(height: Space.xxl)),
                           ],
@@ -271,6 +372,18 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
         if (!_reviewsLoaded) return [const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(Space.xl), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6))))];
         if (_reviews.isEmpty) return [const SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.star, title: 'No reviews yet', message: 'Reviews from people who chatted with this seller show up here.'))];
         return [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.md),
+              child: Row(children: [
+                AppIcon(AppIcons.star, size: 18, color: Brand.orange, filled: true),
+                const SizedBox(width: Space.sm),
+                Text(profile.ratingAvg.toStringAsFixed(1), style: context.text.titleMedium),
+                const SizedBox(width: Space.sm),
+                Text('from ${formatCount(profile.ratingCount)} ${profile.ratingCount == 1 ? 'review' : 'reviews'}', style: context.text.bodySmall),
+              ]),
+            ),
+          ),
           SliverList.builder(
             itemCount: _reviews.length,
             itemBuilder: (context, i) {
@@ -320,10 +433,25 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.profile, required this.busy, required this.onRecommend, required this.onEdit});
+  const _Header({
+    required this.profile,
+    required this.busy,
+    required this.busyMessage,
+    required this.busyContact,
+    required this.onRecommend,
+    required this.onMessage,
+    required this.onWhatsapp,
+    required this.onContact,
+    required this.onEdit,
+  });
   final PublicProfile profile;
   final bool busy;
+  final bool busyMessage;
+  final bool busyContact;
   final VoidCallback onRecommend;
+  final VoidCallback onMessage;
+  final VoidCallback onWhatsapp;
+  final VoidCallback onContact;
   final VoidCallback onEdit;
 
   @override
@@ -361,28 +489,54 @@ class _Header extends StatelessWidget {
           if (profile.college != null) _Info(AppIcons.cap, profile.college!),
           if (profile.campus != null) _Info(AppIcons.mapPin, profile.campus!),
           if (profile.joined != null) _Info(AppIcons.clock, 'Joined ${shortDate(profile.joined!)}'),
-          const SizedBox(height: Space.md),
-          Row(children: [
-            _Stat(value: profile.ratingCount == 0 ? '-' : profile.ratingAvg.toStringAsFixed(1), label: 'Rating'),
-            _Stat(value: formatCount(profile.recommendCount), label: 'Recommended'),
-            _Stat(value: formatCount(profile.listingCount), label: 'Listings'),
-          ]),
           const SizedBox(height: Space.lg),
           if (profile.isMe)
             AppButton(label: 'Edit profile', variant: AppButtonVariant.outlined, onPressed: onEdit)
-          else if (profile.canRecommend || profile.iRecommend)
-            AppButton(
-              label: profile.iRecommend ? 'Recommended. Tap to undo' : 'Recommend',
-              variant: profile.iRecommend ? AppButtonVariant.outlined : AppButtonVariant.primary,
-              loading: busy,
-              leading: AppIcon(AppIcons.heart, size: 18, color: profile.iRecommend ? p.ink : p.onAccent, filled: profile.iRecommend),
-              onPressed: onRecommend,
-            )
-          else
-            Text(
-              profile.allowRecommendations ? 'Chat with this person first, then you can recommend them.' : 'This person has turned recommendations off.',
-              style: context.text.bodySmall,
-            ),
+          else ...[
+            if (profile.isSeller) ...[
+              Row(children: [
+                Expanded(
+                  child: AppButton(
+                    label: 'Message',
+                    loading: busyMessage,
+                    leading: AppIcon(AppIcons.message, size: 18, color: p.onAccent),
+                    onPressed: onMessage,
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: AppButton(
+                    label: 'WhatsApp',
+                    variant: AppButtonVariant.outlined,
+                    leading: AppIcon(AppIcons.whatsapp, size: 18, color: p.ink),
+                    onPressed: busyContact ? null : onWhatsapp,
+                  ),
+                ),
+              ]),
+              const SizedBox(height: Space.sm),
+              AppButton(
+                label: 'Contact details',
+                variant: AppButtonVariant.outlined,
+                loading: busyContact,
+                leading: AppIcon(AppIcons.phone, size: 18, color: p.ink),
+                onPressed: onContact,
+              ),
+              const SizedBox(height: Space.sm),
+            ],
+            if (profile.canRecommend || profile.iRecommend)
+              AppButton(
+                label: profile.iRecommend ? 'Recommended. Tap to undo' : 'Recommend',
+                variant: profile.iRecommend ? AppButtonVariant.outlined : AppButtonVariant.primary,
+                loading: busy,
+                leading: AppIcon(AppIcons.heart, size: 18, color: profile.iRecommend ? p.ink : p.onAccent, filled: profile.iRecommend),
+                onPressed: onRecommend,
+              )
+            else
+              Text(
+                profile.allowRecommendations ? 'Chat with this person first, then you can recommend them.' : 'This person has turned recommendations off.',
+                style: context.text.bodySmall,
+              ),
+          ],
         ]),
       ),
       const SizedBox(height: Space.lg),
@@ -402,45 +556,41 @@ class _Info extends StatelessWidget {
       );
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: Semantics(
-          label: '$label: $value',
-          child: Column(children: [Text(value, style: context.text.headlineSmall), Text(label, style: context.text.bodySmall)]),
-        ),
-      );
-}
-
-class _TabPill extends StatelessWidget {
-  const _TabPill({required this.label, required this.selected, required this.onTap});
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+/// Underlined tabs on one row. Each shows its name with the count under it.
+class _InlineTabs extends StatelessWidget {
+  const _InlineTabs({required this.selected, required this.onSelect, required this.labels});
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final List<(String, String)> labels;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: Radii.rSm,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-          decoration: BoxDecoration(borderRadius: Radii.rSm, color: selected ? p.primary : Colors.transparent, border: Border.all(color: selected ? p.primary : p.border)),
-          child: Text(label, style: context.text.labelMedium?.copyWith(color: selected ? p.onPrimary : p.ink)),
-        ),
-      ),
+    return Container(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.border))),
+      child: Row(children: [
+        for (var i = 0; i < labels.length; i++)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: i == selected,
+              label: '${labels[i].$1}, ${labels[i].$2}',
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: () => onSelect(i),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: i == selected ? p.primary : Colors.transparent, width: 3))),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(labels[i].$2, style: context.text.titleMedium?.copyWith(color: i == selected ? p.primary : p.ink)),
+                    Text(labels[i].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.labelMedium?.copyWith(color: i == selected ? p.primary : p.muted, fontWeight: i == selected ? FontWeight.w700 : null)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ]),
     );
   }
 }

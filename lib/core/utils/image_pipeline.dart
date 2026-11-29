@@ -60,6 +60,34 @@ abstract final class ImagePipeline {
     return out;
   }
 
+  /// Several photos for a chat, each resized and stripped of location data. Sharper than listing photos
+  /// (screenshots of payments and receipts have small text that must stay readable).
+  static Future<List<Uint8List>> pickChatImages({int limit = 5}) async {
+    final List<XFile> files;
+    try {
+      files = await _picker.pickMultiImage(limit: limit < 2 ? 2 : limit, imageQuality: 92);
+    } catch (_) {
+      throw const AppException('We could not open your gallery. Check app permissions in Settings.');
+    }
+    final out = <Uint8List>[];
+    for (final f in files.take(limit)) {
+      out.add(await process(await f.readAsBytes(), maxEdge: 1600, targetBytes: 400 * 1024));
+    }
+    return out;
+  }
+
+  /// One gallery photo for a listing (used when only one slot is left, because the multi picker needs room for two).
+  static Future<ProcessedImage?> pickGalleryOne({int maxEdge = 1280, int targetBytes = 200 * 1024}) async {
+    final XFile? file;
+    try {
+      file = await _picker.pickImage(source: ImageSource.gallery, maxWidth: maxEdge.toDouble(), maxHeight: maxEdge.toDouble(), imageQuality: 92);
+    } catch (_) {
+      throw const AppException('We could not open your gallery. Check app permissions in Settings.');
+    }
+    if (file == null) return null;
+    return processWithThumb(await file.readAsBytes(), maxEdge: maxEdge, targetBytes: targetBytes);
+  }
+
   static Future<ProcessedImage?> pickCamera({int maxEdge = 1280, int targetBytes = 200 * 1024}) async {
     final XFile? file;
     try {

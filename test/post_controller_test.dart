@@ -89,4 +89,23 @@ void main() {
     expect(c.hasFlags, isFalse);
     c.dispose();
   });
+
+  test('free plan allows 2 photos, a subscription lifts the limit', () async {
+    final client = await setUpTestLocator();
+    final c = PostController(client, const Profile(id: 'seller1'), UploadService(client));
+    expect(c.maxPhotos, 2);
+    expect(c.unlimitedPhotos, isFalse);
+    c.setPhotoLimit(30);
+    expect(c.maxPhotos, 30);
+    expect(c.unlimitedPhotos, isTrue);
+  });
+
+  test('a free listing that already has more photos keeps them and cannot add more', () async {
+    final client = await setUpTestLocator();
+    final c = PostController.edit(client, const Profile(id: 'seller1'), UploadService(client), detail());
+    c.setPhotoLimit(1); // 2 photos already on a plan that allows 1
+    expect(c.photos.length, 2);
+    await c.addImages(const []);
+    expect(c.photos.length, 2);
+  });
 }

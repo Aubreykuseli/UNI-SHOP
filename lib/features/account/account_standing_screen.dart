@@ -12,6 +12,7 @@ import '../../core/ui/skeleton.dart';
 import '../../core/ui/state_message.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/ui/app_scaffold.dart';
 
 class _Strike {
   const _Strike({required this.id, required this.level, required this.reason, required this.issuedAt, required this.appealStatus});
@@ -107,7 +108,7 @@ class _AccountStandingScreenState extends State<AccountStandingScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Account standing', style: context.text.titleLarge),
         centerTitle: false,
@@ -119,7 +120,7 @@ class _AccountStandingScreenState extends State<AccountStandingScreen> {
           child: _loading
               ? ListView(padding: const EdgeInsets.all(Space.lg), children: const [Skeleton(height: 96), SizedBox(height: Space.md), Skeleton(height: 120)])
               : _error
-                  ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load this', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
+                  ? ScrollableCenter(child: StateMessage.loadFailed(what: 'this', onRetry: _load))
                   : ListView(children: [
                       ContentWidth(
                         maxWidth: 560,
@@ -156,7 +157,7 @@ class _Summary extends StatelessWidget {
         ? (AppIcons.alert, p.error, 'Account suspended', forever ? 'Your account is suspended until further notice. Your listings are hidden and you cannot post or chat.' : 'Your account is suspended until ${shortDate(until!)}. Your listings are hidden and you cannot post or chat.')
         : hasStrikes
             ? (AppIcons.alert, p.link, 'Your account is active', 'You have notices on your account. See below.')
-            : (AppIcons.shieldCheck, p.success, 'In good standing', 'No warnings or restrictions on your account.');
+            : (AppIcons.shield, p.success, 'In good standing', 'No warnings or restrictions on your account.');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(Space.lg),

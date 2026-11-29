@@ -15,6 +15,8 @@ import '../home/presentation/listing_grid.dart';
 import '../home/presentation/no_results_suggestions.dart';
 import 'filters_sheet.dart';
 import 'university_filter.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../../core/realtime/topic_bus.dart';
 
 /// Debounced search with suggestions, recent searches and the full filter set.
 /// Results are cursor paginated through the search_listings database function.
@@ -38,6 +40,7 @@ class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _text = TextEditingController(text: widget.initial.query);
   late ListingFilters _filters = widget.initial;
   late final ListingFeedController _feed = ListingFeedController(_load);
+  late final LiveSubscription _live;
   LatLng? _here;
   Timer? _debounce;
   List<String> _suggestions = const [];
@@ -58,10 +61,12 @@ class _SearchScreenState extends State<SearchScreen> {
       if (show != _showTop) setState(() => _showTop = show);
     });
     _prepareAndRun();
+    _live = liveRefresh({Topic.listings, Topic.favorites}, _feed.refreshSilently);
   }
 
   @override
   void dispose() {
+    _live.cancel();
     _debounce?.cancel();
     _scroll.dispose();
     _focus.dispose();
@@ -143,7 +148,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final p = context.palette;
     final showDropdown = _focus.hasFocus && _typing;
     final count = _filters.activeCount;
-    return Scaffold(
+    return AppScaffold(
       floatingActionButton: _showTop
           ? FloatingActionButton.small(
               tooltip: 'Back to top',

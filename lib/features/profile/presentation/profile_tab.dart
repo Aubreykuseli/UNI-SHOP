@@ -1,29 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/di/service_locator.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/icons.dart';
 import '../../../core/ui/layout.dart';
-import '../../../core/ui/powered_by.dart';
 import '../../auth/data/models.dart';
-import '../../auth/presentation/registration/registration_controller.dart';
-import '../../auth/presentation/registration/registration_screen.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
-import '../../settings/about_sheet.dart';
-import 'sign_out_sheet.dart';
 import 'verification_screen.dart';
 import 'edit_profile_screen.dart';
 import 'public_profile_screen.dart';
 import '../../analytics/analytics_screen.dart';
-import '../../dashboard/dashboard_screen.dart';
 import '../../billing/billing_screen.dart';
-import '../../listings/favorites_screen.dart';
-import '../../notifications/badge_controller.dart';
-import '../../notifications/notification_prefs_screen.dart';
-import '../../notifications/notifications_screen.dart';
+import '../../billing/payment_history_screen.dart';
 
 class ProfileTab extends StatelessWidget {
   const ProfileTab({super.key});
@@ -31,7 +21,6 @@ class ProfileTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final theme = locator<ThemeController>();
     return SafeArea(
       child: ListenableBuilder(
         listenable: session,
@@ -70,68 +59,29 @@ class ProfileTab extends StatelessWidget {
                   _InfoRow(icon: AppIcons.cap, text: profile.collegeName ?? 'No university set'),
                   if (profile.campusName != null) _InfoRow(icon: AppIcons.mapPin, text: profile.campusName!),
                   _InfoRow(icon: profile.isSeller ? AppIcons.store : AppIcons.bag, text: profile.isSeller ? 'Seller account' : 'Buyer account'),
-                  const SizedBox(height: Space.xl),
-                  if (!profile.isSeller)
-                    AppButton(
-                      label: 'Become a seller',
-                      leading: AppIcon(AppIcons.store, size: 20, color: p.onAccent),
-                      onPressed: () => Navigator.of(context)
-                          .push(MaterialPageRoute<void>(builder: (_) => const RegistrationScreen(mode: WizardMode.sellerUpgrade))),
-                    ),
                   if (profile.isSeller &&
-                      (profile.verification == VerificationStatus.notVerified || profile.verification == VerificationStatus.rejected))
+                      (profile.verification == VerificationStatus.notVerified || profile.verification == VerificationStatus.rejected)) ...[
+                    const SizedBox(height: Space.xl),
                     AppButton(
                       label: 'Verify your identity',
                       leading: AppIcon(AppIcons.shieldCheck, size: 20, color: p.onAccent),
                       onPressed: () =>
                           Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VerificationScreen())),
                     ),
+                  ],
                   const SizedBox(height: Space.xl),
+                  const _Section('Profile'),
+                  _Tile(icon: AppIcons.pencil, label: 'Edit profile', onTap: () => _push(context, const EditProfileScreen())),
                   const Divider(),
-                  _Tile(icon: AppIcons.user, label: 'View my public profile', onTap: () => _push(context, PublicProfileScreen(userId: profile.id))),
-                  const Divider(),
-                  _Tile(icon: AppIcons.camera, label: 'Edit profile and privacy', onTap: () => _push(context, const EditProfileScreen())),
-                  const Divider(),
-                  _Tile(icon: AppIcons.bookmark, label: 'Saved items', onTap: () => _push(context, const FavoritesScreen())),
-                  const Divider(),
-                  ListenableBuilder(
-                    listenable: locator<BadgeController>(),
-                    builder: (_, __) {
-                      final n = locator<BadgeController>().unreadNotifications;
-                      return _Tile(icon: AppIcons.bell, label: n > 0 ? 'Alerts ($n new)' : 'Alerts', onTap: () => _push(context, const NotificationsScreen()));
-                    },
-                  ),
-                  const Divider(),
-                  _Tile(icon: AppIcons.filter, label: 'Alert settings', onTap: () => _push(context, const NotificationPrefsScreen())),
+                  _Tile(icon: AppIcons.eye, label: 'View public profile', onTap: () => _push(context, PublicProfileScreen(userId: profile.id))),
                   if (profile.isSeller) ...[
-                    const Divider(),
-                    _Tile(icon: AppIcons.grid, label: 'Dashboard', onTap: () => _push(context, const DashboardScreen())),
-                    const Divider(),
+                    const _Section('Selling'),
                     _Tile(icon: AppIcons.chart, label: 'Seller analytics', onTap: () => _push(context, const AnalyticsScreen())),
                     const Divider(),
                     _Tile(icon: AppIcons.card, label: 'Billing and plans', onTap: () => _push(context, const BillingScreen())),
+                    const Divider(),
+                    _Tile(icon: AppIcons.receipt, label: 'Payment history', onTap: () => _push(context, const PaymentHistoryScreen())),
                   ],
-                  const Divider(),
-                  _Tile(
-                    icon: theme.isDark(context) ? AppIcons.sun : AppIcons.moon,
-                    label: theme.isDark(context) ? 'Switch to light mode' : 'Switch to dark mode',
-                    onTap: () {
-                      Haptic.toggle();
-                      theme.toggle(context);
-                    },
-                  ),
-                  const Divider(),
-                  _Tile(
-                    icon: AppIcons.info,
-                    label: 'About UNI-SHOP',
-                    onTap: () => showAboutSheet(context),
-                  ),
-                  const Divider(),
-                  _Tile(icon: AppIcons.logOut, label: 'Log out', onTap: () => confirmSignOut(context)),
-                  const Divider(),
-                  const SizedBox(height: Space.lg),
-                  const Center(child: PoweredBy()),
-                  const Center(child: PoweredBySocial()),
                   const SizedBox(height: Space.xl),
                 ],
               ),
@@ -143,6 +93,17 @@ class ProfileTab extends StatelessWidget {
   }
 
   void _push(BuildContext context, Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: Space.lg, bottom: Space.xs),
+        child: Semantics(header: true, child: Text(text.toUpperCase(), style: context.text.labelMedium?.copyWith(color: context.palette.muted, letterSpacing: 0.8))),
+      );
 }
 
 class _VerificationBadge extends StatelessWidget {

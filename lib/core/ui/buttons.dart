@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
 import 'feedback.dart';
+import 'icons.dart';
 
 enum AppButtonVariant { primary, outlined, text }
 
@@ -68,6 +69,61 @@ class AppButton extends StatelessWidget {
         width: expand ? double.infinity : null,
         height: variant == AppButtonVariant.text ? null : 52,
         child: button,
+      ),
+    );
+  }
+}
+
+/// Square button with only an icon, the same height as [AppButton] (52). Always has a text label for
+/// screen readers and a tooltip. Shows a spinner while [loading].
+class AppIconButton extends StatelessWidget {
+  const AppIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+    this.variant = AppButtonVariant.outlined,
+  });
+
+  final String icon;
+
+  /// What the button does, for screen readers and the tooltip ("Chat on WhatsApp").
+  final String label;
+  final VoidCallback? onPressed;
+  final bool loading;
+  final AppButtonVariant variant;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final primary = variant == AppButtonVariant.primary;
+    final fg = onPressed == null ? p.muted : (primary ? p.onAccent : p.ink);
+    final VoidCallback? handler = onPressed == null
+        ? null
+        : loading
+            ? () {}
+            : () {
+                Haptic.tap();
+                onPressed!();
+              };
+    final child = loading
+        ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: fg))
+        : AppIcon(icon, size: 24, color: fg);
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(52, 52)),
+      fixedSize: const WidgetStatePropertyAll(Size(52, 52)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+    );
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: primary
+            ? FilledButton(onPressed: handler, style: style, child: child)
+            : OutlinedButton(onPressed: handler, style: style, child: child),
       ),
     );
   }

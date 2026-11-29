@@ -7,6 +7,7 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/icons.dart';
 import '../../../core/ui/layout.dart';
+import '../../../core/ui/new_listings_pill.dart';
 import '../../../core/ui/skeleton.dart';
 import '../../auth/data/catalog_repository.dart';
 import '../../auth/data/models.dart';
@@ -23,6 +24,8 @@ import 'hero_carousel.dart';
 import 'home_sections.dart';
 import 'listing_card.dart';
 import 'listing_grid.dart';
+import '../../../core/ui/network_banner.dart';
+import '../../../core/realtime/topic_bus.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key, this.active = true});
@@ -45,13 +48,15 @@ class _HomeTabState extends State<HomeTab> {
   final _scroll = ScrollController();
   bool _showTop = false;
   late Future<List<Category>> _categories = locator<CatalogRepository>().categories();
-  late Future<List<Listing>> _newest = _repo.search(const ListingFilters(), limit: 10);
-  late Future<List<Listing>> _trendingServices = _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'service'), limit: 10);
-  late Future<List<Listing>> _trendingProducts = _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'product'), limit: 10);
-  late Future<List<TopSeller>> _topSellers = _repo.topSellers();
+  late Future<List<Listing>> _newest = _row('home_newest', () => _repo.search(const ListingFilters(), limit: 10));
+  late Future<List<Listing>> _trendingServices = _row('home_trending_services', () => _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'service'), limit: 10));
+  late Future<List<Listing>> _trendingProducts = _row('home_trending_products', () => _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'product'), limit: 10));
+  late Future<List<TopSeller>> _topSellers = _sellers();
   late Future<List<Listing>> _recent = Future.value(RecentlyViewed.read());
   late Future<List<HeroListing>> _hero = _loadHero();
   Future<List<Listing>>? _campus;
+  late final LiveSubscription _liveListings;
+  late final LiveSubscription _liveCatalog;
   late Future<CategoryCounts> _counts = CategoryCounts.load(_repo, collegeId: _filters.collegeId);
 
   @override
@@ -63,7 +68,14 @@ class _HomeTabState extends State<HomeTab> {
       if (pos.pixels >= pos.maxScrollExtent - 600) _feed.loadMore();
       final show = pos.pixels > 700;
       if (show != _showTop) setState(() => _showTop = show);
+      // Reading further down: new results wait behind the "New listings" chip instead of moving the cards.
+      _feed.holdUpdates = pos.pixels > 300;
+      if (!_feed.holdUpdates && _feed.hasStaged) _feed.applyStaged();
     });
+    // Live: the server tells us when listings, categories or favourites change; everything below
+    // reloads quietly, keeping what is on screen until the new data arrives.
+    _liveListings = liveRefresh({Topic.listings, Topic.favorites}, _onLiveListings, every: const Duration(seconds: 8));
+    _liveCatalog = liveRefresh({Topic.catalog}, _onLiveCatalog);
     session.addListener(_onSession);
     RecentlyViewed.changes.addListener(_onRecentChanged);
     _loadCampus();
@@ -71,6 +83,8 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   void dispose() {
+    _liveListings.cancel();
+    _liveCatalog.cancel();
     session.removeListener(_onSession);
     RecentlyViewed.changes.removeListener(_onRecentChanged);
     _scroll.dispose();
@@ -87,6 +101,37 @@ class _HomeTabState extends State<HomeTab> {
   /// A listing was opened (or the list cleared): refresh the Recently viewed row.
   void _onRecentChanged() {
     if (mounted) setState(() => _recent = Future.value(RecentlyViewed.read()));
+  }
+
+  /// A Home row that keeps its last result on the phone: online it refreshes the copy, offline it shows the copy.
+  Future<List<Listing>> _row(String key, Future<List<Listing>> Function() load) async {
+    final cache = locator<OfflineCache>();
+    try {
+      final rows = await load();
+      cache.put(key, [for (final l in rows) l.toMap()]);
+      return rows;
+    } catch (e) {
+      final saved = cache.list(key);
+      if (saved != null) {
+        try {
+          return saved.map(Listing.fromMap).toList();
+        } catch (_) {/* fall through */}
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<TopSeller>> _sellers() async {
+    final cache = locator<OfflineCache>();
+    try {
+      final rows = await _repo.topSellers();
+      cache.put('home_top_sellers', [for (final s in rows) s.toMap()]);
+      return rows;
+    } catch (e) {
+      final saved = cache.list('home_top_sellers');
+      if (saved != null) return saved.map(TopSeller.fromMap).toList();
+      rethrow;
+    }
   }
 
   /// Five trending listings (most popular order, products and services mixed) for the hero carousel.
@@ -108,7 +153,29 @@ class _HomeTabState extends State<HomeTab> {
 
   void _loadCampus() {
     final cid = session.profile?.collegeId;
-    _campus = cid == null ? null : _repo.search(ListingFilters(collegeId: cid), limit: 10);
+    _campus = cid == null ? null : _row(locator<OfflineCache>().userKey('home_campus'), () => _repo.search(ListingFilters(collegeId: cid), limit: 10));
+  }
+
+  void _onLiveListings() {
+    if (!mounted) return;
+    _feed.refreshSilently();
+    setState(() {
+      _counts = CategoryCounts.load(_repo, collegeId: _filters.collegeId);
+      _newest = _row('home_newest', () => _repo.search(const ListingFilters(), limit: 10));
+      _trendingServices = _row('home_trending_services', () => _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'service'), limit: 10));
+      _trendingProducts = _row('home_trending_products', () => _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'product'), limit: 10));
+      _topSellers = _sellers();
+      _hero = _loadHero();
+      _loadCampus();
+    });
+  }
+
+  void _onLiveCatalog() {
+    if (!mounted) return;
+    setState(() {
+      _categories = locator<CatalogRepository>().categories(refresh: true);
+      _counts = CategoryCounts.load(_repo, collegeId: _filters.collegeId);
+    });
   }
 
   Future<void> _refreshAll() async {
@@ -116,10 +183,10 @@ class _HomeTabState extends State<HomeTab> {
     setState(() {
       _categories = locator<CatalogRepository>().categories(refresh: true);
       _counts = CategoryCounts.load(_repo, collegeId: _filters.collegeId);
-      _newest = _repo.search(const ListingFilters(), limit: 10);
-      _trendingServices = _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'service'), limit: 10);
-      _trendingProducts = _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'product'), limit: 10);
-      _topSellers = _repo.topSellers();
+      _newest = _row('home_newest', () => _repo.search(const ListingFilters(), limit: 10));
+      _trendingServices = _row('home_trending_services', () => _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'service'), limit: 10));
+      _trendingProducts = _row('home_trending_products', () => _repo.search(const ListingFilters(sort: SortOrder.popular, type: 'product'), limit: 10));
+      _topSellers = _sellers();
       _recent = Future.value(RecentlyViewed.read());
       _hero = _loadHero();
       _loadCampus();
@@ -161,8 +228,10 @@ class _HomeTabState extends State<HomeTab> {
               TopBarActions(showSearch: true, onSearch: _openSearch),
             ]),
           ),
+          const NetworkBanner(),
           Expanded(
-            child: RefreshIndicator(
+            child: Stack(fit: StackFit.expand, children: [
+              RefreshIndicator(
           color: p.primary,
           onRefresh: _refreshAll,
           child: ListenableBuilder(
@@ -183,7 +252,7 @@ class _HomeTabState extends State<HomeTab> {
                       child: FutureBuilder<List<HeroListing>>(
                         future: _hero,
                         builder: (context, snap) {
-                          if (snap.connectionState != ConnectionState.done) return const HeroCarouselSkeleton();
+                          if (!snap.hasData && snap.connectionState != ConnectionState.done) return const HeroCarouselSkeleton();
                           final items = snap.data ?? const <HeroListing>[];
                           if (items.isEmpty) return const SizedBox.shrink();
                           return HeroCarousel(key: ValueKey(items.map((e) => e.listing.id).join(',')), items: items, active: widget.active);
@@ -235,7 +304,7 @@ class _HomeTabState extends State<HomeTab> {
                     ),
                   ),
                   if (needsVerification)
-                    SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, 0), child: _VerifyCta(rejected: profile.verification == VerificationStatus.rejected))),
+                    SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, Space.lg), child: _VerifyCta(rejected: profile.verification == VerificationStatus.rejected))),
                   if (allCategories) ...[
                     _Section(
                       title: 'Trending services',
@@ -276,6 +345,14 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
             ),
+              NewListingsPill(
+                feed: _feed,
+                onTap: () {
+                  _feed.applyStaged();
+                  _scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+                },
+              ),
+            ]),
           ),
         ]),
       ),
@@ -304,20 +381,11 @@ class _Section extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.sm, 0),
                 child: Row(children: [
-                  Expanded(child: Text(title, style: context.text.titleLarge)),
+                  Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleLarge)),
                   TextButton(onPressed: onSeeAll, child: Text(actionLabel)),
                 ]),
               ),
-              SizedBox(
-                height: 258,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
-                  itemCount: items?.length ?? 4,
-                  separatorBuilder: (_, __) => const SizedBox(width: Space.md),
-                  itemBuilder: (_, i) => SizedBox(width: 160, child: items == null ? const Skeleton() : ListingCard(listing: items[i])),
-                ),
-              ),
+              ListingRail(items: items),
             ],
           );
         },

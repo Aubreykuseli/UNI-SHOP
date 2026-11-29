@@ -7,7 +7,7 @@ import 'billing_screen.dart';
 
 /// Shown wherever posting is blocked or listings are hidden because the free listing limit is reached.
 class RenewPrompt extends StatelessWidget {
-  const RenewPrompt({super.key, this.title = 'Free listing limit reached', this.message = 'Free accounts can have 4 live listings, products or services. Choose a plan to post more, or mark a listing as sold or archive it to free a slot.'});
+  const RenewPrompt({super.key, this.title = 'Free listing limit reached', this.message = 'Free accounts can have 4 live listings, products or services. Choose a plan to post more and add unlimited photos, or mark a listing as sold or archive it to free a slot.'});
 
   final String title;
   final String message;
@@ -18,7 +18,7 @@ class RenewPrompt extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(Space.lg),
       decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.accent, width: 1.5)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           AppIcon(AppIcons.card, size: 24, color: p.link),
           const SizedBox(width: Space.md),

@@ -9,6 +9,7 @@ import '../../core/ui/buttons.dart';
 import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
 import '../../core/utils/errors.dart';
+import '../../core/ui/app_scaffold.dart';
 
 class PickedLocation {
   const PickedLocation(this.point, this.label);
@@ -94,7 +95,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Choose meeting spot', style: context.text.titleLarge),
         leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),

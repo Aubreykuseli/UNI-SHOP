@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/storage_check.dart';
 import '../../core/services/upload_service.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/image_pipeline.dart';
@@ -155,7 +156,17 @@ class PostController extends ChangeNotifier {
   bool forward = true;
   bool busy = false;
 
-  static const maxPhotos = 4;
+  static const freePhotoLimit = 2;
+  static const paidPhotoLimit = 30;
+
+  /// Photos allowed on this listing: 2 on the free plan, as many as needed when subscribed.
+  int maxPhotos = freePhotoLimit;
+  bool get unlimitedPhotos => maxPhotos > freePhotoLimit;
+
+  void setPhotoLimit(int limit) {
+    maxPhotos = limit;
+    notifyListeners();
+  }
   static const stepCount = 6;
 
   static String _uuid() {
@@ -280,7 +291,7 @@ class PostController extends ChangeNotifier {
   // Photos ----------------------------------------------------------------------------
 
   Future<void> addImages(List<ProcessedImage> images) async {
-    final room = maxPhotos - photos.length;
+    final room = (maxPhotos - photos.length).clamp(0, maxPhotos);
     for (final img in images.take(room)) {
       final slot = PhotoSlot(id: 'p${_seq++}', preview: img.thumb, data: img);
       photos.add(slot);
@@ -322,6 +333,7 @@ class PostController extends ChangeNotifier {
             if (!_disposed) notifyListeners();
           },
         );
+        await ensureServed(Uri.parse(_client.storage.from('listings').getPublicUrl(thumb)));
         if (slot.cancelled) {
           unawaited(_client.storage.from('listings').remove([path, thumb]).then((_) {}).catchError((_) {}));
           return;

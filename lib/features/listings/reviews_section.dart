@@ -14,6 +14,7 @@ import '../auth/presentation/auth_helpers.dart';
 import '../deals/deals_repository.dart';
 import '../home/data/listings_repository.dart';
 import '../profile/presentation/public_profile_screen.dart';
+import '../../core/realtime/topic_bus.dart';
 
 class ReviewsSection extends StatefulWidget {
   const ReviewsSection({super.key, required this.detail, required this.onChanged});
@@ -32,17 +33,30 @@ class _ReviewsSectionState extends State<ReviewsSection> {
   bool _more = false;
   bool _loadingMore = false;
 
+  late final LiveSubscription _live;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _live = liveRefresh({Topic.reviews}, () async {
+      if (mounted && _items.length <= 5) await _load(silent: true);
+    });
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = false;
-    });
+  @override
+  void dispose() {
+    _live.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = false;
+      });
+    }
     try {
       final page = await _repo.reviews(widget.detail.sellerId, limit: 5);
       if (!mounted) return;
@@ -54,7 +68,7 @@ class _ReviewsSectionState extends State<ReviewsSection> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => (_loading = false, _error = true));
+      if (mounted && !silent) setState(() => (_loading = false, _error = true));
     }
   }
 

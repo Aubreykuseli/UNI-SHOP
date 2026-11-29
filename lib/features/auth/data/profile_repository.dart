@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/storage_check.dart';
+import '../../../core/utils/errors.dart';
 import 'models.dart';
 
 class ProfileRepository {
@@ -24,7 +26,7 @@ class ProfileRepository {
   String? avatarUrl(String? path) =>
       path == null || path.isEmpty ? null : _client.storage.from('avatars').getPublicUrl(path);
 
-  /// Finishes a profile for someone who signed in with Google or Facebook.
+  /// Finishes a profile for someone who signed in with Google.
   Future<void> completeProfile({
     required String username,
     required String fullName,
@@ -60,7 +62,9 @@ class ProfileRepository {
           bytes,
           fileOptions: const FileOptions(contentType: 'image/jpeg', cacheControl: '31536000', upsert: true),
         );
-    await _client.from('profiles').update({'avatar_path': path}).eq('id', _uid);
+    await ensureServed(Uri.parse(avatarUrl(path)!), what: 'profile photo');
+    final rows = await _client.from('profiles').update({'avatar_path': path}).eq('id', _uid).select('id');
+    if ((rows as List).isEmpty) throw const AppException('Your profile photo could not be saved. Please try again.');
   }
 
   /// ID and selfie go to a private bucket. A database trigger marks the
@@ -103,6 +107,14 @@ class ProfileRepository {
     return rows.map((r) => Recommender.fromMap(r as Map<String, dynamic>)).toList();
   }
 
+  /// WhatsApp number and meeting spot a seller shares. Null when it is not a seller.
+  Future<({String? whatsapp, String? meetingArea})?> contact(String userId) async {
+    final res = await _client.rpc('get_profile_contact', params: {'p_user': userId});
+    if (res == null) return null;
+    final m = Map<String, dynamic>.from(res as Map);
+    return (whatsapp: m['whatsapp'] as String?, meetingArea: m['meeting_area'] as String?);
+  }
+
   Future<void> setRecommend(String userId, bool on) async {
     if (on) {
       await _client.from('recommendations').insert({'recommender_id': _uid, 'recommended_id': userId});
@@ -122,7 +134,9 @@ class ProfileRepository {
           bytes,
           fileOptions: const FileOptions(contentType: 'image/jpeg', cacheControl: '31536000', upsert: true),
         );
-    await _client.from('profiles').update({'cover_path': path}).eq('id', _uid);
+    await ensureServed(Uri.parse(avatarUrl(path)!), what: 'cover photo');
+    final rows = await _client.from('profiles').update({'cover_path': path}).eq('id', _uid).select('id');
+    if ((rows as List).isEmpty) throw const AppException('Your cover photo could not be saved. Please try again.');
   }
 
   Future<void> deleteDeviceToken(String token) async {

@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/chat_media.dart';
+import '../../core/services/offline_cache.dart';
+
 class Conversation {
   const Conversation({
     required this.id,
@@ -60,6 +63,7 @@ class Conversation {
       );
 }
 
+/// text | image | file | voice
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -71,6 +75,14 @@ class ChatMessage {
     this.readAt,
     this.pending = false,
     this.failed = false,
+    this.kind = 'text',
+    this.filePath,
+    this.fileName,
+    this.fileSize,
+    this.fileMime,
+    this.durationMs,
+    this.localBytes,
+    this.paymentWarning = false,
   });
 
   final String id;
@@ -82,6 +94,32 @@ class ChatMessage {
   final DateTime? readAt;
   final bool pending;
   final bool failed;
+  final String kind;
+  final String? filePath;
+  final String? fileName;
+  final int? fileSize;
+  final String? fileMime;
+  final int? durationMs;
+
+  /// The bytes of a photo that is still sending, so the bubble can show it straight away. Never stored.
+  final Uint8List? localBytes;
+  final bool paymentWarning;
+
+  bool get isText => kind == 'text';
+  bool get isImage => kind == 'image';
+  bool get isFile => kind == 'file';
+  bool get isVoice => kind == 'voice';
+
+  /// Where the attachment lives in storage (photos use imagePath, documents and voice notes use filePath).
+  String? get mediaPath => isImage ? imagePath : filePath;
+
+  /// Short text for lists and notifications.
+  String get preview => switch (kind) {
+        'image' => 'Photo',
+        'voice' => 'Voice message',
+        'file' => fileName ?? 'Document',
+        _ => body ?? '',
+      };
 
   factory ChatMessage.fromMap(Map<String, dynamic> m) => ChatMessage(
         id: m['id'] as String,
@@ -91,17 +129,57 @@ class ChatMessage {
         createdAt: DateTime.parse(m['created_at'] as String).toLocal(),
         deliveredAt: m['delivered_at'] == null ? null : DateTime.parse(m['delivered_at'] as String).toLocal(),
         readAt: m['read_at'] == null ? null : DateTime.parse(m['read_at'] as String).toLocal(),
+        kind: (m['kind'] as String?) ?? (m['image_path'] != null ? 'image' : 'text'),
+        filePath: m['file_path'] as String?,
+        fileName: m['file_name'] as String?,
+        fileSize: (m['file_size'] as num?)?.toInt(),
+        fileMime: m['file_mime'] as String?,
+        durationMs: (m['duration_ms'] as num?)?.toInt(),
+        paymentWarning: (m['payment_warning'] as bool?) ?? false,
       );
 
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'sender_id': senderId,
+        'body': body,
+        'image_path': imagePath,
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'delivered_at': deliveredAt?.toUtc().toIso8601String(),
+        'read_at': readAt?.toUtc().toIso8601String(),
+        'kind': kind,
+        'file_path': filePath,
+        'file_name': fileName,
+        'file_size': fileSize,
+        'file_mime': fileMime,
+        'duration_ms': durationMs,
+        'payment_warning': paymentWarning,
+      };
+
   ChatMessage copyWith({bool? pending, bool? failed}) => ChatMessage(
-        id: id, senderId: senderId, body: body, imagePath: imagePath, createdAt: createdAt,
-        deliveredAt: deliveredAt, readAt: readAt, pending: pending ?? this.pending, failed: failed ?? this.failed,
+        id: id,
+        senderId: senderId,
+        body: body,
+        imagePath: imagePath,
+        createdAt: createdAt,
+        deliveredAt: deliveredAt,
+        readAt: readAt,
+        pending: pending ?? this.pending,
+        failed: failed ?? this.failed,
+        kind: kind,
+        filePath: filePath,
+        fileName: fileName,
+        fileSize: fileSize,
+        fileMime: fileMime,
+        durationMs: durationMs,
+        localBytes: localBytes,
+        paymentWarning: paymentWarning,
       );
 }
 
 class ChatRepository {
-  ChatRepository(this._client);
+  ChatRepository(this._client, {OfflineCache? cache}) : _cache = cache;
   final SupabaseClient _client;
+  final OfflineCache? _cache;
 
   static const pageSize = 30;
   String get myId => _client.auth.currentUser!.id;
@@ -113,6 +191,12 @@ class ChatRepository {
       'p_limit': pageSize,
     }) as List;
     return rows.map((r) => Conversation.fromRpc(r as Map<String, dynamic>)).toList();
+  }
+
+  /// Opens (or re-opens) a chat with a seller from their profile, with no listing attached.
+  Future<String> startDirectConversation(String userId) async {
+    final id = await _client.rpc('start_direct_conversation', params: {'p_user': userId});
+    return id as String;
   }
 
   Future<String> startConversation(String listingId) async {
@@ -162,21 +246,80 @@ class ChatRepository {
   Future<ChatMessage> send(String conversationId, {String? body, String? imagePath, String? id}) async {
     final row = await _client
         .from('messages')
-        .insert({if (id != null) 'id': id, 'conversation_id': conversationId, 'sender_id': myId, 'body': body, 'image_path': imagePath})
+        .insert({
+          if (id != null) 'id': id,
+          'conversation_id': conversationId,
+          'sender_id': myId,
+          'body': body,
+          'kind': imagePath != null ? 'image' : 'text',
+          'image_path': imagePath,
+        })
         .select()
         .single();
     return ChatMessage.fromMap(row);
   }
 
-  Future<String> uploadImage(String conversationId, Uint8List bytes) async {
-    final path = '$conversationId/$myId/${DateTime.now().millisecondsSinceEpoch}.jpg';
-    await _client.storage.from('chat').uploadBinary(
-          path,
-          bytes,
-          fileOptions: const FileOptions(contentType: 'image/jpeg', cacheControl: '3600', upsert: false),
-        );
-    return path;
+  /// Uploads a photo, document or voice note and sends it. Safe to repeat with the same [id].
+  Future<void> sendMedia(
+    String conversationId, {
+    required String id,
+    required String kind,
+    required Uint8List bytes,
+    required String ext,
+    required String contentType,
+    String? fileName,
+    int? durationMs,
+  }) =>
+      sendChatMedia(
+        _client,
+        id: id,
+        conversationId: conversationId,
+        kind: kind,
+        bytes: bytes,
+        ext: ext,
+        contentType: contentType,
+        fileName: fileName,
+        durationMs: durationMs,
+      );
+
+  /// Messages saved on this phone for a conversation (newest first), so a thread opens offline.
+  List<ChatMessage>? cachedMessages(String conversationId) {
+    final c = _cache;
+    if (c == null) return null;
+    final saved = c.list(c.userKey('chat:$conversationId'));
+    if (saved == null) return null;
+    try {
+      return saved.map(ChatMessage.fromMap).toList();
+    } catch (_) {
+      return null;
+    }
   }
+
+  void cacheMessages(String conversationId, List<ChatMessage> messages) {
+    final c = _cache;
+    if (c == null) return;
+    final keep = messages.where((m) => !m.pending && !m.failed).take(pageSize).toList();
+    c.put(c.userKey('chat:$conversationId'), [for (final m in keep) m.toMap()]);
+  }
+
+  Conversation? cachedHeader(String conversationId) {
+    final c = _cache;
+    final saved = c?.list(c.userKey('chat_header:$conversationId'));
+    if (saved == null || saved.isEmpty) return null;
+    try {
+      return Conversation.fromRpc(saved.first);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void cacheHeader(Conversation h) {
+    final c = _cache;
+    c?.put(c.userKey('chat_header:${h.id}'), [h.toMap()]);
+  }
+
+  /// Marks everything waiting for me as delivered (my app is open, so it has reached me).
+  Future<void> markAllDelivered() => _client.rpc('mark_all_delivered');
 
   Future<String?> signedUrl(String path) async {
     final cached = _signed[path];
@@ -201,6 +344,8 @@ class ChatRepository {
     String conversationId, {
     required void Function(Map<String, dynamic> row, PostgresChangeEvent event) onMessage,
     required void Function() onTyping,
+    void Function(bool on)? onRecording,
+    void Function(RealtimeSubscribeStatus status)? onStatus,
   }) {
     final ch = _client.channel('chat:$conversationId', opts: const RealtimeChannelConfig(self: false));
     ch
@@ -215,12 +360,17 @@ class ChatRepository {
           ),
         )
         .onBroadcast(event: 'typing', callback: (_) => onTyping())
-        .subscribe();
+        .onBroadcast(event: 'recording', callback: (p) => onRecording?.call(p['on'] != false))
+        .subscribe((status, _) => onStatus?.call(status));
     return ch;
   }
 
   void sendTyping(RealtimeChannel ch) {
     ch.sendBroadcastMessage(event: 'typing', payload: {'user': myId});
+  }
+
+  void sendRecording(RealtimeChannel ch, bool on) {
+    ch.sendBroadcastMessage(event: 'recording', payload: {'user': myId, 'on': on});
   }
 
   void leave(RealtimeChannel ch) => _client.removeChannel(ch);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/di/service_locator.dart';
 import '../../../core/theme/app_theme.dart';
@@ -7,10 +8,12 @@ import '../../../core/ui/feedback.dart';
 import '../../../core/ui/icons.dart';
 import '../../auth/presentation/auth_helpers.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
+import '../../../core/utils/formatters.dart';
 import '../../notifications/badge_controller.dart';
+import '../../notifications/notifications_screen.dart';
 import '../../profile/presentation/profile_menu.dart';
 
-/// Theme switch and profile button for the top bar of every main tab. Home also shows a search icon ([showSearch]). The alerts bell is a bottom tab.
+/// Theme switch and profile button for the top bar of every main tab. Home also shows a search icon ([showSearch]). The alerts bell (with its unread badge) sits here too.
 /// Guests see a user icon; signed in people see their photo, or their initials without one.
 class TopBarActions extends StatelessWidget {
   const TopBarActions({super.key, this.showSearch = false, this.onSearch});
@@ -40,6 +43,25 @@ class TopBarActions extends StatelessWidget {
                 },
                 icon: AppIcon(AppIcons.search, color: p.ink),
               ),
+            Builder(builder: (bellContext) {
+              final n = badges.unreadNotifications;
+              return IconButton(
+                tooltip: n > 0 ? 'Alerts, ${formatCount(n)} new' : 'Alerts',
+                onPressed: () async {
+                  Haptic.tap();
+                  if (!await requireAuth(bellContext, reason: 'Create an account to see your alerts.')) return;
+                  if (!bellContext.mounted) return;
+                  await Navigator.of(bellContext).push(MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()));
+                },
+                icon: Badge(
+                  isLabelVisible: n > 0,
+                  label: Text(formatCount(n)),
+                  backgroundColor: p.accent,
+                  textColor: p.onAccent,
+                  child: AppIcon(AppIcons.bell, color: p.ink),
+                ),
+              );
+            }),
             Builder(builder: (context) {
               final theme = locator<ThemeController>();
               final dark = theme.isDark(context);

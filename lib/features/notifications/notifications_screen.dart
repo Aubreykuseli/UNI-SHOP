@@ -16,6 +16,7 @@ import 'badge_controller.dart';
 import '../home/presentation/top_bar_actions.dart';
 import 'notification_prefs_screen.dart';
 import 'notifications_repository.dart';
+import '../../core/ui/app_scaffold.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -140,7 +141,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final hasUnread = _items.any((n) => !n.read);
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Alerts', style: context.text.titleLarge),
         centerTitle: false,
@@ -151,7 +152,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           IconButton(
             tooltip: 'Alert settings',
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NotificationPrefsScreen())),
-            icon: AppIcon(AppIcons.filter, color: p.ink),
+            icon: AppIcon(AppIcons.settings, color: p.ink),
           ),
           if (!Navigator.of(context).canPop()) const TopBarActions(),
         ],
@@ -164,7 +165,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         child: _loading
             ? ListView(children: List.generate(6, (_) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 56))))
             : _error
-                ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load alerts', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
+                ? ScrollableCenter(child: StateMessage.loadFailed(what: 'alerts', onRetry: _load))
                 : _items.isEmpty
                     ? ScrollableCenter(child: StateMessage(icon: AppIcons.bell, title: 'You are all caught up', message: 'Messages, payments and verification updates will show up here.'))
                     : ListView.separated(

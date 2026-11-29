@@ -15,6 +15,16 @@ class StateMessage extends StatelessWidget {
     this.onAction,
   });
 
+  /// The one way every screen says "this could not load": same icon, wording and retry button everywhere.
+  factory StateMessage.loadFailed({Key? key, required String what, required VoidCallback onRetry}) => StateMessage(
+        key: key,
+        icon: AppIcons.wifiOff,
+        title: 'Could not load $what',
+        message: 'Check your connection and try again.',
+        actionLabel: 'Try again',
+        onAction: onRetry,
+      );
+
   final String icon;
   final String title;
   final String message;

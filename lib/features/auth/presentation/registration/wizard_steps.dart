@@ -411,7 +411,7 @@ class _ProfileStepState extends State<ProfileStep> {
         initialValue: c.role,
         validator: (_) => c.role == null ? 'Choose how you will use UNI-SHOP.' : null,
         builder: (state) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _RoleCard(
+          RoleCard(
             icon: AppIcons.bag,
             title: 'Buy',
             body: 'Browse listings, message sellers and save favourites. No extra setup.',
@@ -423,7 +423,7 @@ class _ProfileStepState extends State<ProfileStep> {
             },
           ),
           const SizedBox(height: Space.md),
-          _RoleCard(
+          RoleCard(
             icon: AppIcons.store,
             title: 'Sell',
             body: 'Post products and services. Your first ${AppConfig.freeListingLimit} listings are free. You can still buy.',
@@ -451,8 +451,8 @@ class _ProfileStepState extends State<ProfileStep> {
   }
 }
 
-class _RoleCard extends StatelessWidget {
-  const _RoleCard({required this.icon, required this.title, required this.body, required this.selected, required this.onTap});
+class RoleCard extends StatelessWidget {
+  const RoleCard({required this.icon, required this.title, required this.body, required this.selected, required this.onTap});
 
   final String icon;
   final String title;

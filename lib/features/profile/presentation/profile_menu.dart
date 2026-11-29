@@ -11,23 +11,17 @@ import '../../auth/data/models.dart';
 import '../../auth/presentation/registration/registration_controller.dart';
 import '../../auth/presentation/registration/registration_screen.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
-import '../../account/account_standing_screen.dart';
 import '../../dashboard/dashboard_screen.dart';
 import '../../listings/favorites_screen.dart';
 import '../../notifications/badge_controller.dart';
-import '../../notifications/notifications_screen.dart';
-import '../../settings/about_sheet.dart';
-import '../../settings/legal_screen.dart';
 import '../../settings/settings_screen.dart';
-import 'edit_profile_screen.dart';
 import 'profile_screen.dart';
 import 'sign_out_sheet.dart';
 
 /// Opens the account dropdown under the avatar in the top bar.
 ///
-///  1. Account: my profile, edit account, saved items, notifications, settings, about, legal, log out
-///  2. Dashboard (sellers) with stats and listings
-///  3. Switch to seller (buyers)
+/// One flat list, each link lives only here or on the profile and settings screens, never twice:
+///  header (display only), My profile, Saved items, Seller dashboard / Become a seller, Settings, Log out.
 Future<void> showProfileMenu(BuildContext context, {required Rect anchor}) {
   final instant = context.reduceMotion;
   return showGeneralDialog<void>(
@@ -56,8 +50,6 @@ class _ProfileMenuPanel extends StatefulWidget {
 }
 
 class _ProfileMenuPanelState extends State<_ProfileMenuPanel> {
-  bool _accountOpen = false;
-
   /// Closes the menu, then runs [action] with the navigator that was under it.
   void _go(Future<void> Function(NavigatorState nav) action) {
     final nav = Navigator.of(context);
@@ -99,56 +91,24 @@ class _ProfileMenuPanelState extends State<_ProfileMenuPanel> {
                   final profile = session.profile;
                   if (profile == null) return const SizedBox(height: 72);
                   final isSeller = profile.isSeller;
-                  final unread = badges.unreadNotifications;
                   return SingleChildScrollView(
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      _Header(profile: profile, onTap: () => _open(const ProfileScreen())),
+                      _Header(profile: profile),
                       Divider(height: 1, color: p.border),
-                      _Row(
-                        icon: AppIcons.user,
-                        label: 'Account',
-                        expanded: _accountOpen,
-                        onTap: () {
-                          Haptic.toggle();
-                          setState(() => _accountOpen = !_accountOpen);
-                        },
-                      ),
-                      AnimatedSize(
-                        duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: !_accountOpen
-                            ? const SizedBox(width: double.infinity)
-                            : Container(
-                                color: p.surfaceAlt,
-                                child: Column(children: [
-                                  _Row(icon: AppIcons.user, label: 'My profile', indent: true, onTap: () => _open(const ProfileScreen())),
-                                  _Row(icon: AppIcons.camera, label: 'Edit account', indent: true, onTap: () => _open(const EditProfileScreen())),
-                                  _Row(icon: AppIcons.bookmark, label: 'Saved items', indent: true, onTap: () => _open(const FavoritesScreen())),
-                                  _Row(
-                                    icon: AppIcons.bell,
-                                    label: 'Alerts',
-                                    indent: true,
-                                    count: unread,
-                                    onTap: () => _open(const NotificationsScreen()),
-                                  ),
-                                  _Row(icon: AppIcons.shieldCheck, label: 'Account standing', indent: true, onTap: () => _open(const AccountStandingScreen())),
-                                  _Row(icon: AppIcons.filter, label: 'Settings', indent: true, onTap: () => _open(const SettingsScreen())),
-                                  _Row(icon: AppIcons.info, label: 'About', indent: true, onTap: () => _go((nav) => showAboutSheet(nav.context))),
-                                  _Row(icon: AppIcons.receipt, label: 'Legal', indent: true, onTap: () => _open(const LegalScreen())),
-                                  _Row(icon: AppIcons.logOut, label: 'Log out', indent: true, onTap: () => _go((nav) => confirmSignOut(nav.context))),
-                                ]),
-                              ),
-                      ),
+                      _Row(icon: AppIcons.user, label: 'My profile', onTap: () => _open(const ProfileScreen())),
+                      _Row(icon: AppIcons.heart, label: 'Saved items', onTap: () => _open(const FavoritesScreen())),
                       Divider(height: 1, color: p.border),
                       if (isSeller)
-                        _Row(icon: AppIcons.chart, label: 'Dashboard', onTap: () => _open(const DashboardScreen()))
+                        _Row(icon: AppIcons.grid, label: 'Seller dashboard', onTap: () => _open(const DashboardScreen()))
                       else
                         _Row(
                           icon: AppIcons.store,
-                          label: 'Switch to seller',
+                          label: 'Become a seller',
                           onTap: () => _open(const RegistrationScreen(mode: WizardMode.sellerUpgrade)),
                         ),
+                      Divider(height: 1, color: p.border),
+                      _Row(icon: AppIcons.settings, label: 'Settings', onTap: () => _open(const SettingsScreen())),
+                      _Row(icon: AppIcons.logOut, label: 'Log out', onTap: () => _go((nav) => confirmSignOut(nav.context))),
                     ]),
                   );
                 },
@@ -161,39 +121,33 @@ class _ProfileMenuPanelState extends State<_ProfileMenuPanel> {
   }
 }
 
+/// Who is signed in: photo, name, username and account type. Display only. Everything it could open
+/// (My profile and the rest) is in the list below, so the name is not a second way in.
 class _Header extends StatelessWidget {
-  const _Header({required this.profile, required this.onTap});
+  const _Header({required this.profile});
   final Profile profile;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Semantics(
-      button: true,
-      label: 'View your profile, ${profile.displayName}, ${profile.isSeller ? 'seller' : 'buyer'} account',
+      container: true,
+      label: '${profile.displayName}, ${profile.isSeller ? 'seller' : 'buyer'} account',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: () {
-          Haptic.tap();
-          onTap();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(Space.lg),
-          child: Row(children: [
-            UserAvatar(name: profile.displayName, path: profile.avatarPath, size: 48),
-            const SizedBox(width: Space.md),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(profile.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleMedium),
-                if (profile.username != null) Text('@${profile.username}', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: p.muted)),
-                const SizedBox(height: Space.xs),
-                Text(profile.isSeller ? 'Seller account' : 'Buyer account', style: context.text.labelMedium?.copyWith(color: p.link)),
-              ]),
-            ),
-            AppIcon(AppIcons.chevronRight, size: 20, color: p.muted),
-          ]),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.all(Space.lg),
+        child: Row(children: [
+          UserAvatar(name: profile.displayName, path: profile.avatarPath, size: 48),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(profile.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleMedium),
+              if (profile.username != null) Text('@${profile.username}', maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: p.muted)),
+              const SizedBox(height: Space.xs),
+              Text(profile.isSeller ? 'Seller account' : 'Buyer account', style: context.text.labelMedium?.copyWith(color: p.link)),
+            ]),
+          ),
+        ]),
       ),
     );
   }

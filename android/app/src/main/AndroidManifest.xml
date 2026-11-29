@@ -6,6 +6,7 @@
 
     <!-- Camera for listing photos, profile photo, ID verification and chat images. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Location for "near me" and campus distance. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -61,7 +62,7 @@
                 <data android:scheme="https" android:host="uni-shop.app" android:pathPrefix="/p/" />
             </intent-filter>
 
-            <!-- Custom scheme: listing / profile links and the Google and Facebook sign in callback. -->
+            <!-- Custom scheme: listing / profile links and the Google sign in callback. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

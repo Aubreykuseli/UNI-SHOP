@@ -15,6 +15,8 @@ import '../../core/ui/state_message.dart';
 import '../../core/utils/errors.dart';
 import '../home/data/listings_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../../core/realtime/topic_bus.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
@@ -30,6 +32,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   bool _loading = true;
   bool _error = false;
   Timer? _timer;
+  late final LiveSubscription _live;
 
   @override
   void initState() {
@@ -37,10 +40,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     _load();
     // Near real-time: refresh while the screen is open.
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load(silent: true));
+    _live = liveRefresh({Topic.listings, Topic.deals}, () => _load(silent: true));
   }
 
   @override
   void dispose() {
+    _live.cancel();
     _timer?.cancel();
     super.dispose();
   }
@@ -81,7 +86,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final labels = [for (final s in series) (s['day'] as String).substring(5)];
     final clicks = t('message_clicks') + t('whatsapp_clicks');
 
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Analytics', style: context.text.titleLarge),
         leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
@@ -95,7 +100,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           child: _loading
               ? const Padding(padding: EdgeInsets.all(Space.lg), child: Column(children: [Skeleton(height: 90), SizedBox(height: Space.md), Skeleton(height: 180), SizedBox(height: Space.md), Skeleton(height: 120)]))
               : _error
-                  ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load analytics', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
+                  ? ScrollableCenter(child: StateMessage.loadFailed(what: 'analytics', onRetry: _load))
                   : ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [

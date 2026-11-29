@@ -15,6 +15,7 @@ import 'auth_helpers.dart';
 import 'forgot_password_screen.dart';
 import 'registration/registration_controller.dart';
 import 'registration/registration_screen.dart';
+import '../../../core/ui/app_scaffold.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -73,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> with PopOnSignIn<LoginScreen>
   Widget build(BuildContext context) {
     final p = context.palette;
     final canPop = Navigator.of(context).canPop();
-    return Scaffold(
+    return AppScaffold(
       body: SafeArea(
         child: Stack(children: [
           if (canPop)
@@ -147,28 +148,12 @@ class _LoginScreenState extends State<LoginScreen> with PopOnSignIn<LoginScreen>
                       ],
                     ),
                     const SizedBox(height: Space.xl),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppButton(
-                            label: 'Google',
-                            variant: AppButtonVariant.outlined,
-                            compact: true,
-                            leading: const AppIcon(AppIcons.googleBrand, size: 20, brand: true),
-                            onPressed: _busy ? null : () => _social(OAuthProvider.google),
-                          ),
-                        ),
-                        const SizedBox(width: Space.md),
-                        Expanded(
-                          child: AppButton(
-                            label: 'Facebook',
-                            variant: AppButtonVariant.outlined,
-                            compact: true,
-                            leading: const AppIcon(AppIcons.facebookBrand, size: 20, brand: true),
-                            onPressed: _busy ? null : () => _social(OAuthProvider.facebook),
-                          ),
-                        ),
-                      ],
+                    AppButton(
+                      label: 'Google',
+                      variant: AppButtonVariant.outlined,
+                      compact: true,
+                      leading: const AppIcon(AppIcons.googleBrand, size: 20, brand: true),
+                      onPressed: _busy ? null : () => _social(OAuthProvider.google),
                     ),
                     const SizedBox(height: Space.xl),
                     Wrap(

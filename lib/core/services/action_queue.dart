@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
@@ -7,10 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../utils/errors.dart';
+import 'chat_media.dart';
 
 /// Safe actions that can wait for a connection: saving a listing, marking notifications
-/// read, analytics events and chat text messages (sent with a client id, so a retry can never
-/// double-post). Runs now when online; otherwise it is stored and sent when the phone reconnects.
+/// read, analytics events, chat text messages and small chat attachments such as photos and voice
+/// notes (all sent with a client id, so a retry can never double-post). Runs now when online; otherwise it is stored and sent when the phone reconnects.
 class ActionQueue with WidgetsBindingObserver {
   ActionQueue(this._client, this._prefs) {
     WidgetsBinding.instance.addObserver(this);
@@ -39,6 +41,12 @@ class ActionQueue with WidgetsBindingObserver {
   }
 
   Future<void> _write(List<Map<String, dynamic>> items) => _prefs.setString(_key, jsonEncode(items));
+
+  /// Stores an action to send later without trying it now (for example after a send already failed offline).
+  Future<void> enqueue(String type, Map<String, dynamic> payload) async {
+    final items = _read()..add({'type': type, 'payload': payload, 'uid': _client.auth.currentUser?.id, 'at': DateTime.now().millisecondsSinceEpoch});
+    await _write(items);
+  }
 
   /// Returns true if the action ran now, false if it was queued for later.
   Future<bool> run(String type, Map<String, dynamic> payload) async {
@@ -80,6 +88,18 @@ class ActionQueue with WidgetsBindingObserver {
         } on PostgrestException catch (e) {
           if (e.code != '23505') rethrow; // already delivered by an earlier attempt
         }
+      case 'message_media':
+        await sendChatMedia(
+          _client,
+          id: p['id'] as String,
+          conversationId: p['conversation_id'] as String,
+          kind: p['kind'] as String,
+          bytes: Uint8List.fromList(base64Decode(p['b64'] as String)),
+          ext: p['ext'] as String,
+          contentType: p['mime'] as String,
+          fileName: p['file_name'] as String?,
+          durationMs: p['duration_ms'] as int?,
+        );
       case 'track':
         await _client.rpc('track_events', params: {'p_events': p['events']});
       default:

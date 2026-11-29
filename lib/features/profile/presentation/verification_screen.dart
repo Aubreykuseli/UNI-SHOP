@@ -11,6 +11,7 @@ import '../../../core/ui/layout.dart';
 import '../../../core/utils/errors.dart';
 import '../../auth/data/profile_repository.dart';
 import '../../auth/presentation/registration/verification_panel.dart';
+import '../../../core/ui/app_scaffold.dart';
 
 class VerificationScreen extends StatefulWidget {
   const VerificationScreen({super.key});
@@ -47,7 +48,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Back',

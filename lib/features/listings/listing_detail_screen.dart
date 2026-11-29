@@ -30,6 +30,8 @@ import 'gallery.dart';
 import 'report_sheet.dart';
 import 'reviews_section.dart';
 import '../../core/services/recently_viewed.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../../core/realtime/topic_bus.dart';
 
 class ListingDetailScreen extends StatefulWidget {
   const ListingDetailScreen({super.key, required this.listingId});
@@ -49,11 +51,35 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   bool _fav = false;
   bool _busyMessage = false;
   bool _busyWhatsapp = false;
+  late final LiveSubscription _live;
+  DateTime _favTouched = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
     super.initState();
     _load();
+    _live = liveRefresh({Topic.listings, Topic.favorites}, _reloadQuietly, every: const Duration(seconds: 2));
+  }
+
+  @override
+  void dispose() {
+    _live.cancel();
+    super.dispose();
+  }
+
+  /// The listing changed on the server (price edited, marked sold, hidden): update in place, no spinner.
+  Future<void> _reloadQuietly() async {
+    if (_loading || !mounted) return;
+    try {
+      final d = await _repo.detail(widget.listingId);
+      if (!mounted) return;
+      final justTapped = DateTime.now().difference(_favTouched) < const Duration(seconds: 6);
+      setState(() {
+        _d = d;
+        _error = false;
+        if (!justTapped) _fav = d?.isFavorite ?? _fav;
+      });
+    } catch (_) {/* keep what is shown */}
   }
 
   Future<void> _load() async {
@@ -89,8 +115,10 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   }
 
   Future<void> _toggleFav() async {
+    if (_d?.isOwner ?? false) return; // you cannot save your own listing
     if (!await requireAuth(context, reason: 'Create an account to save items.')) return;
     final next = !_fav;
+    _favTouched = DateTime.now();
     setState(() => _fav = next);
     Haptic.toggle();
     try {
@@ -157,23 +185,25 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final d = _d;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
         actions: d == null
             ? null
             : [
-                IconButton(tooltip: _fav ? 'Remove from saved' : 'Save', onPressed: _toggleFav, icon: AppIcon(AppIcons.heart, color: _fav ? Brand.orange : p.ink, filled: _fav)),
+                if (!d.isOwner)
+                  IconButton(tooltip: _fav ? 'Remove from saved' : 'Save', onPressed: _toggleFav, icon: AppIcon(AppIcons.heart, color: _fav ? Brand.orange : p.ink, filled: _fav)),
                 IconButton(tooltip: 'Share', onPressed: _share, icon: AppIcon(AppIcons.share, color: p.ink)),
-                IconButton(tooltip: 'Report listing', onPressed: () => showReportSheet(context, targetType: 'listing', targetId: d.id, title: 'Report this listing'), icon: AppIcon(AppIcons.flag, color: p.ink)),
+                if (!d.isOwner)
+                  IconButton(tooltip: 'Report listing', onPressed: () => showReportSheet(context, targetType: 'listing', targetId: d.id, title: 'Report this listing'), icon: AppIcon(AppIcons.flag, color: p.ink)),
               ],
       ),
       body: _loading
           ? const _DetailSkeleton()
           : _error
-              ? StateMessage(icon: AppIcons.wifiOff, title: 'Could not load this listing', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load)
+              ? StateMessage.loadFailed(what: 'this listing', onRetry: _load)
               : d == null
-                  ? const StateMessage(icon: AppIcons.store, title: 'Listing not available', message: 'It may have been sold, removed, or the seller is not active right now.')
+                  ? const StateMessage(icon: AppIcons.alert, title: 'Listing not available', message: 'It may have been sold, removed, or the seller is not active right now.')
                   : SafeArea(
                       child: Column(children: [
                         Expanded(
@@ -230,15 +260,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                                         const SizedBox(height: Space.xl),
                                         Text('Related items', style: context.text.titleLarge),
                                         const SizedBox(height: Space.md),
-                                        SizedBox(
-                                          height: 250,
-                                          child: ListView.separated(
-                                            scrollDirection: Axis.horizontal,
-                                            itemCount: _related.length,
-                                            separatorBuilder: (_, __) => const SizedBox(width: Space.md),
-                                            itemBuilder: (_, i) => SizedBox(width: 160, child: ListingCard(listing: _related[i])),
-                                          ),
-                                        ),
+                                        ListingRail(items: _related, padding: EdgeInsets.zero),
                                       ],
                                       const SizedBox(height: Space.xl),
                                     ]),
@@ -269,9 +291,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                               maxWidth: 640,
                               padding: EdgeInsets.zero,
                               child: Row(children: [
-                                Expanded(child: AppButton(label: 'WhatsApp', variant: AppButtonVariant.outlined, loading: _busyWhatsapp, onPressed: _whatsapp)),
+                                AppIconButton(icon: AppIcons.whatsapp, label: 'Chat on WhatsApp', loading: _busyWhatsapp, onPressed: _whatsapp),
                                 const SizedBox(width: Space.md),
-                                Expanded(flex: 2, child: AppButton(label: 'Message seller', loading: _busyMessage, leading: AppIcon(AppIcons.message, size: 20, color: p.onAccent), onPressed: _message)),
+                                Expanded(child: AppButton(label: 'Message seller', loading: _busyMessage, leading: AppIcon(AppIcons.message, size: 20, color: p.onAccent), onPressed: _message)),
                               ]),
                             ),
                           ),

@@ -8,6 +8,7 @@ class TopSeller {
     required this.ratingAvg,
     required this.ratingCount,
     required this.listingCount,
+    this.college,
   });
 
   final String id;
@@ -20,6 +21,20 @@ class TopSeller {
   final int ratingCount;
   final int listingCount;
 
+  /// Shown only when the seller chose to show their university.
+  final String? college;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'avatar_path': avatarPath,
+        'verified': verified,
+        'rating_avg': ratingAvg,
+        'rating_count': ratingCount,
+        'listing_count': listingCount,
+        'college': college,
+      };
+
   bool get hasRating => ratingCount > 0 && ratingAvg > 0;
 
   factory TopSeller.fromMap(Map<String, dynamic> m) => TopSeller(
@@ -30,5 +45,6 @@ class TopSeller {
         ratingAvg: ((m['rating_avg'] as num?) ?? 0).toDouble(),
         ratingCount: (m['rating_count'] as num?)?.toInt() ?? 0,
         listingCount: (m['listing_count'] as num?)?.toInt() ?? 0,
+        college: m['college'] as String?,
       );
 }

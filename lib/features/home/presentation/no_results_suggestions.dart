@@ -105,16 +105,7 @@ class _NoResultsSuggestionsState extends State<NoResultsSuggestions> {
               padding: const EdgeInsets.fromLTRB(Space.lg, Space.xl, Space.lg, 0),
               child: Semantics(header: true, child: Text('Popular right now', style: context.text.titleLarge)),
             ),
-            SizedBox(
-              height: 258,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
-                itemCount: d.popular.length,
-                separatorBuilder: (_, __) => const SizedBox(width: Space.md),
-                itemBuilder: (_, i) => SizedBox(width: 160, child: ListingCard(listing: d.popular[i])),
-              ),
-            ),
+            ListingRail(items: d.popular),
           ],
           const SizedBox(height: Space.lg),
         ]);

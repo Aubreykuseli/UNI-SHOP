@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/theme/tokens.dart';
 import '../../../core/ui/feedback.dart';
@@ -8,15 +9,36 @@ import '../../../core/ui/state_message.dart';
 import '../data/listings_repository.dart';
 import 'listing_card.dart';
 
-SliverGridDelegate listingGridDelegate(BuildContext context) {
-  final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-  final ratio = 0.68 / (1 + (scale - 1) * 0.7);
-  return SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: 220,
-    mainAxisSpacing: Space.md,
-    crossAxisSpacing: Space.md,
-    childAspectRatio: ratio.clamp(0.42, 0.8),
-  );
+/// Grid with the same card size everywhere: as many columns as fit (cards up to 220 wide), and each row exactly
+/// as tall as a card is for that width and font size. No guessed aspect ratio, so nothing overflows.
+SliverGridDelegate listingGridDelegate(BuildContext context) =>
+    ListingGridDelegate(scaler: ListingCard.scalerOf(context));
+
+class ListingGridDelegate extends SliverGridDelegate {
+  const ListingGridDelegate({required this.scaler, this.maxCrossAxisExtent = 220, this.spacing = Space.md});
+
+  final TextScaler scaler;
+  final double maxCrossAxisExtent;
+  final double spacing;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final columns = (constraints.crossAxisExtent / (maxCrossAxisExtent + spacing)).ceil().clamp(1, 12);
+    final usable = (constraints.crossAxisExtent - spacing * (columns - 1)).clamp(0.0, double.infinity);
+    final width = usable / columns;
+    final height = ListingCard.heightFor(width, scaler);
+    return SliverGridRegularTileLayout(
+      crossAxisCount: columns,
+      mainAxisStride: height + spacing,
+      crossAxisStride: width + spacing,
+      childMainAxisExtent: height,
+      childCrossAxisExtent: width,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(ListingGridDelegate old) => old.scaler != scaler || old.maxCrossAxisExtent != maxCrossAxisExtent || old.spacing != spacing;
 }
 
 /// Skeletons, empty, error, grid and a loading row for the next page.
@@ -26,9 +48,9 @@ class ListingSlivers extends StatelessWidget {
     required this.feed,
     this.searching = false,
     this.onClearFilters,
-    this.emptyTitle = 'Nothing posted yet',
-    this.emptyMessage = 'New listings from students at your campus will show up here.',
-    this.emptyIcon = AppIcons.store,
+    this.emptyTitle = 'No listings yet',
+    this.emptyMessage = 'Products and services posted by students will show up here.',
+    this.emptyIcon = AppIcons.search,
     this.suggestionsFor,
   });
 
@@ -56,13 +78,7 @@ class ListingSlivers extends StatelessWidget {
       case FeedStatus.error:
         return SliverFillRemaining(
           hasScrollBody: false,
-          child: StateMessage(
-            icon: AppIcons.wifiOff,
-            title: 'Could not load listings',
-            message: 'Check your connection and try again.',
-            actionLabel: 'Try again',
-            onAction: feed.refresh,
-          ),
+          child: StateMessage.loadFailed(what: 'listings', onRetry: feed.refresh),
         );
       case FeedStatus.ready:
       case FeedStatus.loadingMore:

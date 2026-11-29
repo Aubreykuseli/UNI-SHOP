@@ -1,32 +1,41 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:convert';
 
 import '../../core/di/service_locator.dart';
 import '../../core/services/action_queue.dart';
-import '../../core/utils/ids.dart';
+import '../../core/services/network_status.dart';
+import '../../core/services/presence_service.dart';
 import '../../core/theme/tokens.dart';
-import '../../core/ui/app_text_field.dart';
+import '../../core/ui/app_scaffold.dart';
 import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
+import '../../core/ui/listing_placeholder.dart';
 import '../../core/ui/state_message.dart';
-import '../../core/ui/verified_badge.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/ids.dart';
 import '../../core/utils/image_pipeline.dart';
 import '../../core/utils/moderation.dart';
 import '../auth/presentation/registration/user_avatar.dart';
+import '../deals/deal_card.dart';
 import '../home/data/listings_repository.dart';
 import '../listings/listing_detail_screen.dart';
-import '../deals/deal_card.dart';
 import '../listings/report_sheet.dart';
-import 'payment_warning.dart';
 import '../profile/presentation/public_profile_screen.dart';
+import 'chat_bubbles.dart';
+import 'chat_composer.dart';
 import 'chat_repository.dart';
-import '../../core/ui/listing_placeholder.dart';
+import 'emoji_panel.dart';
+import 'payment_warning.dart';
+import 'voice_recorder.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.conversationId});
@@ -36,70 +45,188 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _MediaJob {
+  _MediaJob({required this.kind, required this.bytes, required this.ext, required this.mime, this.fileName, this.durationMs});
+  final String kind;
+  final Uint8List bytes;
+  final String ext;
+  final String mime;
+  final String? fileName;
+  final int? durationMs;
+}
+
+/// Photos, voice notes and small documents up to this size wait in the offline queue when there is no connection.
+const _queueLimit = 1536 * 1024;
+const _fileLimit = 10 * 1024 * 1024;
+
+const _docMime = {
+  'pdf': 'application/pdf',
+  'txt': 'text/plain',
+  'doc': 'application/msword',
+  'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'xls': 'application/vnd.ms-excel',
+  'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'ppt': 'application/vnd.ms-powerpoint',
+  'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final _repo = locator<ChatRepository>();
+  final _presenceSvc = locator<PresenceService>();
   final _scroll = ScrollController();
   final _input = TextEditingController();
+  final _focus = FocusNode();
   final List<ChatMessage> _messages = []; // newest first
+  final Map<String, _MediaJob> _jobs = {};
   Conversation? _header;
   RealtimeChannel? _channel;
+  RealtimeChannel? _presenceChannel;
+  StreamSubscription<void>? _reconnectSub;
+  PeerPresence _peer = PeerPresence.unknown;
   bool _loading = true;
   bool _error = false;
   bool _more = true;
   bool _loadingMore = false;
-  bool _sending = false;
-  bool _flagged = false;
   bool _otherTyping = false;
+  bool _otherRecording = false;
+  bool _emojiOpen = false;
+  bool _showJump = false;
+  bool _resumed = true;
+  bool _subscribedOnce = false;
+  bool _syncing = false;
   Timer? _typingTimer;
+  Timer? _recordingTimer;
+  Timer? _presenceTimer;
   DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
   String? _banner;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(() {
+      if (!_scroll.hasClients) return;
       if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 300) _loadOlder();
+      final show = _scroll.position.pixels > 500;
+      if (show != _showJump) setState(() => _showJump = show);
+    });
+    _focus.addListener(() {
+      if (_focus.hasFocus && _emojiOpen) setState(() => _emojiOpen = false);
+    });
+    _reconnectSub = locator<NetworkStatus>().onReconnect.listen((_) {
+      _syncLatest();
+      final h = _header;
+      if (h != null) _refreshPresence(h.otherId);
     });
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reconnectSub?.cancel();
     _typingTimer?.cancel();
+    _recordingTimer?.cancel();
+    _presenceTimer?.cancel();
     if (_channel != null) _repo.leave(_channel!);
+    if (_presenceChannel != null) _presenceSvc.stopWatching(_presenceChannel!);
     _scroll.dispose();
     _input.dispose();
+    _focus.dispose();
     super.dispose();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resumed = state == AppLifecycleState.resumed;
+    if (_resumed && _header != null) {
+      _syncLatest();
+      _refreshPresence(_header!.otherId);
+    }
+  }
+
+  // Loading and syncing ---------------------------------------------------------------------
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = false;
     });
+    Conversation? header;
+    List<ChatMessage>? page;
+    var fromCache = false;
     try {
-      final header = await _repo.header(widget.conversationId);
+      header = await _repo.header(widget.conversationId);
       if (header == null) throw const AppException('This conversation is not available.');
-      final page = await _repo.messages(widget.conversationId);
-      if (!mounted) return;
-      setState(() {
-        _header = header;
-        _messages
-          ..clear()
-          ..addAll(page);
-        _more = page.length >= ChatRepository.pageSize;
-        _loading = false;
-      });
-      _subscribe();
-      _repo.markRead(widget.conversationId).catchError((_) {});
+      page = await _repo.messages(widget.conversationId);
+      _repo.cacheHeader(header);
+      _repo.cacheMessages(widget.conversationId, page);
     } catch (e, st) {
-      reportError(e, st, where: 'chat_load');
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = true;
-        });
+      if (isNetworkError(e)) {
+        header = _repo.cachedHeader(widget.conversationId);
+        page = _repo.cachedMessages(widget.conversationId);
+        fromCache = header != null && page != null;
       }
+      if (!fromCache) {
+        reportError(e, st, where: 'chat_load');
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _error = true;
+          });
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _header = header;
+      _messages
+        ..clear()
+        ..addAll(page!);
+      _more = page.length >= ChatRepository.pageSize;
+      _loading = false;
+    });
+    _subscribe();
+    _watchPresence(header!.otherId);
+    if (!fromCache) _afterOpen();
+  }
+
+  void _afterOpen() {
+    _repo.markRead(widget.conversationId).catchError((_) {});
+    _repo.markAllDelivered().catchError((_) {});
+  }
+
+  /// Pulls the newest page and merges it in: catches messages that arrived while the connection or app was
+  /// asleep, and picks up delivered and read ticks that changed in the meantime.
+  Future<void> _syncLatest() async {
+    if (_syncing || !mounted || _header == null) return;
+    _syncing = true;
+    try {
+      final fresh = await _repo.messages(widget.conversationId);
+      if (!mounted) return;
+      var incoming = false;
+      setState(() {
+        for (final m in fresh) {
+          final i = _messages.indexWhere((x) => x.id == m.id);
+          if (i >= 0) {
+            _messages[i] = m;
+          } else {
+            _messages.add(m);
+            if (m.senderId != _repo.myId) incoming = true;
+          }
+        }
+        _messages.sort((a, b) {
+          final c = b.createdAt.compareTo(a.createdAt);
+          return c != 0 ? c : b.id.compareTo(a.id);
+        });
+        // A local bubble that the server already has is no longer pending.
+      });
+      _repo.cacheMessages(widget.conversationId, _messages);
+      if (incoming && _resumed) _repo.markRead(widget.conversationId).catchError((_) {});
+      _repo.markAllDelivered().catchError((_) {});
+    } catch (_) {/* offline: the next reconnect syncs again */} finally {
+      _syncing = false;
     }
   }
 
@@ -117,21 +244,62 @@ class _ChatScreenState extends State<ChatScreen> {
           } else if (event == PostgresChangeEvent.insert) {
             _messages.insert(0, msg);
             _otherTyping = false;
+            _otherRecording = false;
           }
         });
-        if (msg.senderId != _repo.myId && event == PostgresChangeEvent.insert) {
+        _repo.cacheMessages(widget.conversationId, _messages);
+        if (msg.senderId != _repo.myId && event == PostgresChangeEvent.insert && _resumed) {
           _repo.markRead(widget.conversationId).catchError((_) {});
         }
       },
       onTyping: () {
         if (!mounted) return;
-        setState(() => _otherTyping = true);
+        setState(() {
+          _otherTyping = true;
+          _otherRecording = false;
+        });
         _typingTimer?.cancel();
         _typingTimer = Timer(const Duration(seconds: 3), () {
           if (mounted) setState(() => _otherTyping = false);
         });
       },
+      onRecording: (on) {
+        if (!mounted) return;
+        setState(() {
+          _otherRecording = on;
+          if (on) _otherTyping = false;
+        });
+        _recordingTimer?.cancel();
+        if (on) {
+          _recordingTimer = Timer(const Duration(seconds: 8), () {
+            if (mounted) setState(() => _otherRecording = false);
+          });
+        }
+      },
+      onStatus: (status) {
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          if (_subscribedOnce) _syncLatest(); // reconnected after a drop: fill the gap
+          _subscribedOnce = true;
+        }
+      },
     );
+  }
+
+  Future<void> _watchPresence(String otherId) async {
+    await _refreshPresence(otherId);
+    if (!mounted) return;
+    _presenceChannel ??= _presenceSvc.watch(otherId, (p) {
+      if (mounted) setState(() => _peer = p);
+    });
+    // "online" fades to "last seen" by itself when the other phone stops pinging.
+    _presenceTimer ??= Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted) setState(() => _peer = _presenceSvc.refresh(_peer));
+    });
+  }
+
+  Future<void> _refreshPresence(String otherId) async {
+    final p = await _presenceSvc.fetch(otherId);
+    if (mounted) setState(() => _peer = p);
   }
 
   Future<void> _loadOlder() async {
@@ -149,9 +317,9 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  // Sending -------------------------------------------------------------------------------------
+
   void _onChanged(String v) {
-    final flagged = Moderation.isFlagged(v);
-    if (flagged != _flagged) setState(() => _flagged = flagged);
     final now = DateTime.now();
     if (v.isNotEmpty && _channel != null && now.difference(_lastTypingSent).inSeconds >= 2) {
       _lastTypingSent = now;
@@ -159,11 +327,16 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// Messages go through the offline queue with a client id: if there is no connection the
-  /// bubble shows "Sending" and goes out by itself later, and a retry can never post twice.
+  void _scrollToLatest() {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+  }
+
+  /// Text goes through the offline queue with a client id: with no connection the bubble shows one
+  /// clock, goes out by itself later, and a retry can never post twice.
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || _flagged) return;
+    if (text.isEmpty || Moderation.isFlagged(text)) return;
     final id = newUuid();
     final bubble = ChatMessage(id: id, senderId: _repo.myId, body: text, createdAt: DateTime.now(), pending: true);
     setState(() {
@@ -171,6 +344,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _messages.insert(0, bubble);
       _input.clear();
     });
+    _scrollToLatest();
     await _dispatch(id, text);
   }
 
@@ -199,37 +373,145 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _retry(ChatMessage m) {
     _mark(m.id, pending: true, failed: false);
-    _dispatch(m.id, m.body ?? '');
+    if (_jobs.containsKey(m.id)) {
+      _dispatchMedia(m.id);
+    } else {
+      _dispatch(m.id, m.body ?? '');
+    }
   }
 
-  Future<void> _attach() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: AppIcon(AppIcons.camera, color: c.palette.ink), title: Text('Take a photo', style: c.text.titleMedium), onTap: () => Navigator.pop(c, ImageSource.camera)),
-          ListTile(leading: AppIcon(AppIcons.image, color: c.palette.ink), title: Text('Choose from gallery', style: c.text.titleMedium), onTap: () => Navigator.pop(c, ImageSource.gallery)),
-        ]),
-      ),
+  Future<void> _sendMedia({required String kind, required Uint8List bytes, required String ext, required String mime, String? fileName, int? durationMs}) async {
+    if (bytes.length > _fileLimit) {
+      showAppSnack(context, 'That file is too large. The limit is 10 MB.', isError: true);
+      return;
+    }
+    final id = newUuid();
+    final bubble = ChatMessage(
+      id: id,
+      senderId: _repo.myId,
+      createdAt: DateTime.now(),
+      pending: true,
+      kind: kind,
+      fileName: fileName,
+      fileSize: bytes.length,
+      fileMime: mime,
+      durationMs: durationMs,
+      localBytes: kind == 'image' ? bytes : null,
     );
-    if (source == null) return;
+    _jobs[id] = _MediaJob(kind: kind, bytes: bytes, ext: ext, mime: mime, fileName: fileName, durationMs: durationMs);
     setState(() {
-      _sending = true;
       _banner = null;
+      _messages.insert(0, bubble);
     });
+    _scrollToLatest();
+    await _dispatchMedia(id);
+  }
+
+  Future<void> _dispatchMedia(String id) async {
+    final job = _jobs[id];
+    if (job == null) return;
     try {
-      final bytes = await ImagePipeline.pick(source, maxEdge: 1280, targetBytes: 200 * 1024);
-      if (bytes == null) return;
-      final path = await _repo.uploadImage(widget.conversationId, bytes);
-      final msg = await _repo.send(widget.conversationId, imagePath: path);
-      if (mounted) setState(() => _messages.insert(0, msg));
+      await _repo.sendMedia(
+        widget.conversationId,
+        id: id,
+        kind: job.kind,
+        bytes: job.bytes,
+        ext: job.ext,
+        contentType: job.mime,
+        fileName: job.fileName,
+        durationMs: job.durationMs,
+      );
+      _jobs.remove(id);
+      if (!mounted) return;
+      _mark(id, pending: false, failed: false);
+      Future<void>.delayed(const Duration(seconds: 2), _syncLatest); // fallback if the live update is slow
+    } catch (e, st) {
+      if (!mounted) return;
+      if (isNetworkError(e)) {
+        if (job.bytes.length <= _queueLimit) {
+          await locator<ActionQueue>().enqueue('message_media', {
+            'id': id,
+            'conversation_id': widget.conversationId,
+            'kind': job.kind,
+            'b64': base64Encode(job.bytes),
+            'ext': job.ext,
+            'mime': job.mime,
+            'file_name': job.fileName,
+            'duration_ms': job.durationMs,
+          });
+          _jobs.remove(id);
+          if (mounted) setState(() => _banner = 'No connection. It will send when you are back online.');
+        } else {
+          Haptic.error();
+          _mark(id, pending: false, failed: true);
+          setState(() => _banner = 'No connection. Connect to the internet, then tap the document to send it again.');
+        }
+      } else {
+        Haptic.error();
+        _mark(id, pending: false, failed: true);
+        setState(() => _banner = friendlyMessage(e));
+        reportError(e, st, where: 'chat_media');
+      }
+    }
+  }
+
+  Future<void> _guard(Future<void> Function() action, String where) async {
+    try {
+      await action();
     } catch (e, st) {
       Haptic.error();
-      if (mounted) setState(() => _banner = friendlyMessage(e));
-      reportError(e, st, where: 'chat_image');
-    } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+      reportError(e, st, where: where);
     }
+  }
+
+  Future<void> _pickCamera() => _guard(() async {
+        final bytes = await ImagePipeline.pick(ImageSource.camera, maxEdge: 1600, targetBytes: 400 * 1024);
+        if (bytes != null) await _sendMedia(kind: 'image', bytes: bytes, ext: 'jpg', mime: 'image/jpeg');
+      }, 'chat_camera');
+
+  Future<void> _pickGallery() => _guard(() async {
+        final many = await ImagePipeline.pickChatImages(limit: 5);
+        for (final b in many) {
+          await _sendMedia(kind: 'image', bytes: b, ext: 'jpg', mime: 'image/jpeg');
+        }
+      }, 'chat_gallery');
+
+  Future<void> _pickDocument() => _guard(() async {
+        final res = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: _docMime.keys.toList(), withData: true);
+        final f = res?.files.single;
+        if (f == null) return;
+        final bytes = f.bytes;
+        if (bytes == null) throw const AppException('We could not read that file. Try another one.');
+        final ext = (f.extension ?? '').toLowerCase();
+        final mime = _docMime[ext];
+        if (mime == null) throw const AppException('That file type is not supported. Send a PDF, Word, Excel, PowerPoint or text file, or a photo.');
+        await _sendMedia(kind: 'file', bytes: bytes, ext: ext, mime: mime, fileName: f.name);
+      }, 'chat_document');
+
+  Future<void> _sendVoice(RecordedVoice v) =>
+      _sendMedia(kind: 'voice', bytes: v.bytes, ext: v.ext, mime: v.mime, fileName: 'Voice message.${v.ext}', durationMs: v.durationMs);
+
+  void _onRecordingChanged(bool on) {
+    if (_channel != null) _repo.sendRecording(_channel!, on);
+  }
+
+  void _toggleEmoji() {
+    if (_emojiOpen) {
+      setState(() => _emojiOpen = false);
+      _focus.requestFocus();
+    } else {
+      _focus.unfocus();
+      setState(() => _emojiOpen = true);
+    }
+  }
+
+  Future<void> _copy(ChatMessage m) async {
+    final text = m.body;
+    if (text == null || text.isEmpty) return;
+    Haptic.tap();
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) showAppSnack(context, 'Message copied.');
   }
 
   Future<void> _toggleBlock() async {
@@ -246,121 +528,182 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  // UI ------------------------------------------------------------------------------------------
+
+  String get _statusLine {
+    if (_otherTyping) return 'typing...';
+    if (_otherRecording) return 'recording audio...';
+    return _peer.label();
+  }
+
+  bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final h = _header;
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
-        title: h == null
-            ? const SizedBox.shrink()
-            : InkWell(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PublicProfileScreen(userId: h.otherId))),
-                child: Row(children: [
-                UserAvatar(name: h.otherName, path: h.otherAvatar, size: 38),
-                const SizedBox(width: Space.md),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(h.otherName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleMedium),
-                    _otherTyping
-                        ? Text('typing...', style: context.text.bodySmall?.copyWith(color: p.link, fontWeight: FontWeight.w700))
-                        : VerifiedBadge(verified: h.otherVerified),
+    final status = _statusLine;
+    final live = _otherTyping || _otherRecording || _peer.online;
+    return PopScope(
+      canPop: !_emojiOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _emojiOpen) setState(() => _emojiOpen = false);
+      },
+      child: AppScaffold(
+        appBar: AppBar(
+          titleSpacing: 0,
+          leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+          title: h == null
+              ? const SizedBox.shrink()
+              : InkWell(
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PublicProfileScreen(userId: h.otherId))),
+                  child: Row(children: [
+                    UserAvatar(name: h.otherName, path: h.otherAvatar, size: 38),
+                    const SizedBox(width: Space.md),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Row(children: [
+                          Flexible(child: Text(h.otherName, maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.titleMedium?.copyWith(height: 1.15))),
+                          if (h.otherVerified) ...[const SizedBox(width: Space.xs), AppIcon(AppIcons.shieldCheck, size: 16, color: p.success)],
+                        ]),
+                        if (status.isNotEmpty)
+                          Semantics(
+                            liveRegion: _otherTyping || _otherRecording,
+                            child: Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: live ? p.link : p.muted, fontWeight: live ? FontWeight.w700 : FontWeight.w400)),
+                          ),
+                      ]),
+                    ),
                   ]),
                 ),
-              ]),
+          actions: [
+            if (h != null)
+              PopupMenuButton<String>(
+                tooltip: 'More',
+                icon: AppIcon(AppIcons.more, color: p.ink),
+                onSelected: (v) {
+                  if (v == 'block') _toggleBlock();
+                  if (v == 'report') showReportSheet(context, targetType: 'user', targetId: h.otherId, title: 'Report ${h.otherName}');
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'block', child: Text(h.iBlocked ? 'Unblock' : 'Block')),
+                  const PopupMenuItem(value: 'report', child: Text('Report')),
+                ],
               ),
-        actions: [
-          if (h != null)
-            PopupMenuButton<String>(
-              tooltip: 'More',
-              icon: AppIcon(AppIcons.more, color: p.ink),
-              onSelected: (v) {
-                if (v == 'block') _toggleBlock();
-                if (v == 'report') showReportSheet(context, targetType: 'user', targetId: h.otherId, title: 'Report ${h.otherName}');
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(value: 'block', child: Text(h.iBlocked ? 'Unblock' : 'Block')),
-                const PopupMenuItem(value: 'report', child: Text('Report')),
-              ],
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error
-                ? StateMessage(icon: AppIcons.wifiOff, title: 'Could not open this chat', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load)
-                : Column(children: [
-                    if (h!.listingTitle != null) _ItemCard(h),
-                    DealCard(conversationId: widget.conversationId, myId: _repo.myId, otherName: h.otherName),
-                    if (_messages.any((m) => mentionsAdvancePayment(m.body))) const PaymentWarningBanner(),
-                    Expanded(
-                      child: _messages.isEmpty
-                          ? const StateMessage(icon: AppIcons.message, title: 'Say hello', message: 'Ask about the item, agree a price and pick a meeting spot on campus.')
-                          : ListView.builder(
-                              controller: _scroll,
-                              reverse: true,
-                              padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
-                              itemCount: _messages.length + (_loadingMore ? 1 : 0),
-                              itemBuilder: (_, i) {
-                                if (i >= _messages.length) return const Padding(padding: EdgeInsets.all(Space.md), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6)));
-                                final m = _messages[i];
-                                final newer = i > 0 ? _messages[i - 1] : null;
-                                final isLastMine = m.senderId == _repo.myId && !_messages.take(i).any((x) => x.senderId == _repo.myId);
-                                return _Bubble(
-                                  message: m,
-                                  mine: m.senderId == _repo.myId,
-                                  showStatus: isLastMine,
-                                  showDay: i == _messages.length - 1 || _messages[i + 1].createdAt.day != m.createdAt.day,
-                                  tightBelow: newer != null && newer.senderId == m.senderId,
-                                  repo: _repo,
-                                  onRetry: m.failed ? () => _retry(m) : null,
-                                );
-                              },
-                            ),
-                    ),
-                    if (_banner != null) Padding(padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm), child: InlineNotice(_banner!)),
-                    if (h.iBlocked)
-                      Padding(
-                        padding: const EdgeInsets.all(Space.lg),
-                        child: Row(children: [
-                          Expanded(child: Text('You blocked ${h.otherName}.', style: context.text.bodyMedium)),
-                          TextButton(onPressed: _toggleBlock, child: const Text('Unblock')),
-                        ]),
-                      )
-                    else
-                      Container(
-                        decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
-                        padding: const EdgeInsets.fromLTRB(Space.sm, Space.sm, Space.sm, Space.sm),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          if (_flagged) Padding(padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.sm), child: Align(alignment: Alignment.centerLeft, child: Text(Moderation.message, style: context.text.bodySmall?.copyWith(color: p.error, fontWeight: FontWeight.w700)))),
-                          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                            IconButton(tooltip: 'Attach a photo', onPressed: _sending ? null : _attach, icon: AppIcon(AppIcons.image, color: p.ink)),
-                            Expanded(
-                              child: TextField(
-                                controller: _input,
-                                minLines: 1,
-                                maxLines: 4,
-                                maxLength: 2000,
-                                textCapitalization: TextCapitalization.sentences,
-                                onChanged: _onChanged,
-                                decoration: const InputDecoration(hintText: 'Message', counterText: '', contentPadding: EdgeInsets.symmetric(horizontal: Space.lg, vertical: 12)),
+          ],
+        ),
+        body: SafeArea(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error
+                  ? StateMessage.loadFailed(what: 'this chat', onRetry: _load)
+                  : Column(children: [
+                      if (h!.listingTitle != null) _ItemCard(h),
+                      const _PaymentTip(),
+                      DealCard(conversationId: widget.conversationId, myId: _repo.myId, otherName: h.otherName),
+                      if (_messages.any((m) => mentionsAdvancePayment(m.body))) const PaymentWarningBanner(),
+                      Expanded(
+                        child: Stack(children: [
+                          _messages.isEmpty
+                              ? const SingleChildScrollView(child: Column(children: [SizedBox(height: Space.xl), StateMessage(icon: AppIcons.message, title: 'Say hello', message: 'Ask about the item, agree a price and pick a meeting spot on campus.')]))
+                              : ListView.builder(
+                                  controller: _scroll,
+                                  reverse: true,
+                                  padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
+                                  itemCount: _messages.length + 1,
+                                  itemBuilder: (_, i) {
+                                    if (i >= _messages.length) {
+                                      // The oldest end of the thread: a spinner while older messages load.
+                                      if (_more) return const Padding(padding: EdgeInsets.all(Space.md), child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.6))));
+                                      return const SizedBox(height: Space.sm);
+                                    }
+                                    final m = _messages[i];
+                                    final newer = i > 0 ? _messages[i - 1] : null;
+                                    final older = i + 1 < _messages.length ? _messages[i + 1] : null;
+                                    final mine = m.senderId == _repo.myId;
+                                    return Column(children: [
+                                      if (older == null || !_sameDay(older.createdAt, m.createdAt)) DayChip(m.createdAt),
+                                      MessageBubble(
+                                        message: m,
+                                        mine: mine,
+                                        tightBelow: newer != null && newer.senderId == m.senderId && _sameDay(newer.createdAt, m.createdAt),
+                                        repo: _repo,
+                                        onRetry: m.failed ? () => _retry(m) : null,
+                                        onLongPress: m.isText ? () => _copy(m) : null,
+                                      ),
+                                    ]);
+                                  },
+                                ),
+                          if (_showJump)
+                            Positioned(
+                              right: Space.lg,
+                              bottom: Space.md,
+                              child: FloatingActionButton.small(
+                                heroTag: null,
+                                tooltip: 'Jump to latest message',
+                                elevation: 0,
+                                backgroundColor: p.surface,
+                                foregroundColor: p.ink,
+                                shape: RoundedRectangleBorder(borderRadius: Radii.rMd, side: BorderSide(color: p.border)),
+                                onPressed: _scrollToLatest,
+                                child: AppIcon(AppIcons.arrowDown, color: p.ink),
                               ),
                             ),
-                            const SizedBox(width: Space.xs),
-                            IconButton.filled(
-                              tooltip: 'Send',
-                              style: IconButton.styleFrom(backgroundColor: p.accent, foregroundColor: p.onAccent, disabledBackgroundColor: p.border),
-                              onPressed: (_flagged || _input.text.trim().isEmpty) ? null : () { Haptic.tap(); _send(); },
-                              icon: AppIcon(AppIcons.send, color: p.onAccent),
-                            ),
-                          ]),
                         ]),
                       ),
-                  ]),
+                      if (_banner != null) Padding(padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm), child: InlineNotice(_banner!)),
+                      if (h.iBlocked)
+                        Padding(
+                          padding: const EdgeInsets.all(Space.lg),
+                          child: Row(children: [
+                            Expanded(child: Text('You blocked ${h.otherName}.', style: context.text.bodyMedium)),
+                            TextButton(onPressed: _toggleBlock, child: const Text('Unblock')),
+                          ]),
+                        )
+                      else ...[
+                        ChatComposer(
+                          controller: _input,
+                          focusNode: _focus,
+                          emojiOpen: _emojiOpen,
+                          onToggleEmoji: _toggleEmoji,
+                          onTextChanged: _onChanged,
+                          onSend: _send,
+                          onCamera: _pickCamera,
+                          onGallery: _pickGallery,
+                          onDocument: _pickDocument,
+                          onVoice: _sendVoice,
+                          onRecordingChanged: _onRecordingChanged,
+                        ),
+                        if (_emojiOpen) EmojiPanel(controller: _input, onChanged: _onChanged),
+                      ],
+                    ]),
+        ),
       ),
+    );
+  }
+}
+
+/// Payments between students never go through UNI-SHOP: people agree here, pay each other directly
+/// after meeting, and keep a screenshot as proof. Pinned at the top of the chat, under the item card.
+class _PaymentTip extends StatelessWidget {
+  const _PaymentTip();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.sm),
+      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+      decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border), color: p.surface),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 2), child: AppIcon(AppIcons.shieldCheck, size: 20, color: p.link)),
+        const SizedBox(width: Space.md),
+        Expanded(
+          child: Text(
+            'UNI-SHOP does not handle payments between students. Meet, check the item, then pay directly. You can share payment details here and send a screenshot as proof.',
+            style: context.text.bodySmall,
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -410,99 +753,3 @@ class _ItemCard extends StatelessWidget {
   }
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.mine, required this.showStatus, required this.showDay, required this.tightBelow, required this.repo, this.onRetry});
-
-  final ChatMessage message;
-  final bool mine;
-  final bool showStatus;
-  final bool showDay;
-  final bool tightBelow;
-  final ChatRepository repo;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final bg = mine ? p.primary : p.surfaceAlt;
-    final fg = mine ? p.onPrimary : p.ink;
-    final status = message.failed ? 'Not sent. Tap to retry' : message.pending ? 'Sending' : message.readAt != null ? 'Read' : message.deliveredAt != null ? 'Delivered' : 'Sent';
-    return Column(
-      children: [
-        if (showDay) Padding(padding: const EdgeInsets.symmetric(vertical: Space.md), child: Text(shortDate(message.createdAt), style: context.text.bodySmall)),
-        Align(
-          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: GestureDetector(
-            onTap: onRetry,
-            child: Padding(
-            padding: EdgeInsets.only(top: tightBelow ? 2 : Space.sm),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
-              child: Column(
-                crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: message.imagePath != null ? const EdgeInsets.all(4) : const EdgeInsets.symmetric(horizontal: Space.md + 2, vertical: Space.sm + 2),
-                    decoration: BoxDecoration(color: bg, borderRadius: Radii.rLg),
-                    child: message.imagePath != null
-                        ? _ImageBubble(path: message.imagePath!, repo: repo)
-                        : Text(message.body ?? '', style: context.text.bodyLarge?.copyWith(color: fg)),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2, left: 4, right: 4),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text(clockTime(message.createdAt), style: context.text.bodySmall?.copyWith(fontSize: 11)),
-                      if (mine && (showStatus || message.pending || message.failed)) ...[
-                        const SizedBox(width: 6),
-                        AppIcon(message.failed ? AppIcons.alert : message.pending ? AppIcons.clock : (message.deliveredAt != null || message.readAt != null ? AppIcons.checkCheck : AppIcons.check), size: 13, color: message.failed ? p.error : message.readAt != null ? p.success : p.muted),
-                        const SizedBox(width: 2),
-                        Text(status, style: context.text.bodySmall?.copyWith(fontSize: 11)),
-                      ],
-                    ]),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ImageBubble extends StatelessWidget {
-  const _ImageBubble({required this.path, required this.repo});
-  final String path;
-  final ChatRepository repo;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return FutureBuilder<String?>(
-      future: repo.signedUrl(path),
-      builder: (context, snap) {
-        final url = snap.data;
-        return ClipRRect(
-          borderRadius: Radii.rMd,
-          child: SizedBox(
-            width: 220,
-            height: 220,
-            child: url == null
-                ? Container(color: p.border, alignment: Alignment.center, child: snap.connectionState == ConnectionState.done ? AppIcon(AppIcons.image, color: p.muted) : const CircularProgressIndicator(strokeWidth: 2.4))
-                : GestureDetector(
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => Scaffold(
-                        backgroundColor: Colors.black,
-                        appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, leading: IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const AppIcon(AppIcons.x, color: Colors.white))),
-                        body: Center(child: InteractiveViewer(child: CachedNetworkImage(imageUrl: url))),
-                      ),
-                    )),
-                    child: CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, placeholder: (_, __) => Container(color: p.border), errorWidget: (_, __, ___) => Container(color: p.border)),
-                  ),
-          ),
-        );
-      },
-    );
-  }
-}

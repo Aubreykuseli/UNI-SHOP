@@ -43,6 +43,8 @@ abstract final class RecentlyViewed {
       sellerVerified: d.sellerVerified,
       isFavorite: false, // the heart is not kept here; it could be out of date
       status: d.status,
+      sellerName: (d.raw['seller'] as Map?)?['name'] as String?,
+      sellerAvatar: (d.raw['seller'] as Map?)?['avatar_path'] as String?,
     );
     final next = [item, ...read().where((l) => l.id != d.id)].take(maxItems).toList();
     await c.put(_storageKey(c), [for (final l in next) l.toMap()]);

@@ -9,7 +9,7 @@ class Plan {
 }
 
 class BillingSummary {
-  const BillingSummary({required this.status, required this.hasAccess, required this.canPost, required this.liveListings, required this.freeLimit, this.planId, this.periodEnd});
+  const BillingSummary({required this.status, required this.hasAccess, required this.canPost, required this.liveListings, required this.freeLimit, this.freePhotoLimit = 2, this.planId, this.periodEnd});
 
   /// active (paid plan) | free | expired | past_due | canceled
   final String status;
@@ -21,10 +21,16 @@ class BillingSummary {
   final bool canPost;
   final int liveListings;
   final int freeLimit;
+
+  /// Photos allowed per listing on the free plan. A paid plan has no practical limit.
+  final int freePhotoLimit;
   final String? planId;
   final DateTime? periodEnd;
 
   bool get paid => status == 'active';
+
+  /// Most photos one listing can have for this person.
+  int get photoLimit => paid ? 30 : freePhotoLimit;
 
   factory BillingSummary.fromMap(Map<String, dynamic> m) => BillingSummary(
         status: m['status'] as String,
@@ -32,13 +38,14 @@ class BillingSummary {
         canPost: (m['can_post'] as bool?) ?? false,
         liveListings: (m['live_listings'] as num?)?.toInt() ?? 0,
         freeLimit: (m['free_limit'] as num?)?.toInt() ?? 4,
+        freePhotoLimit: (m['free_photo_limit'] as num?)?.toInt() ?? 2,
         planId: m['plan_id'] as String?,
         periodEnd: m['current_period_end'] == null ? null : DateTime.parse(m['current_period_end'] as String).toLocal(),
       );
 }
 
 class Payment {
-  const Payment({required this.id, required this.planId, required this.amount, required this.status, required this.createdAt, this.operator, this.last4, this.reference, this.failureReason});
+  const Payment({required this.id, required this.planId, required this.amount, required this.status, required this.createdAt, this.operator, this.last4, this.reference, this.failureReason, this.completedAt});
   final String id;
   final String planId;
   final int amount;
@@ -48,6 +55,7 @@ class Payment {
   final String? last4;
   final String? reference;
   final String? failureReason;
+  final DateTime? completedAt;
 
   factory Payment.fromMap(Map<String, dynamic> m) => Payment(
         id: m['id'] as String,
@@ -59,6 +67,7 @@ class Payment {
         last4: m['mobile_last4'] as String?,
         reference: (m['provider_ref'] ?? m['charge_id']) as String?,
         failureReason: m['failure_reason'] as String?,
+        completedAt: m['completed_at'] == null ? null : DateTime.parse(m['completed_at'] as String).toLocal(),
       );
 }
 
@@ -89,6 +98,16 @@ class BillingRepository {
     if (before != null) q = q.lt('created_at', before.toUtc().toIso8601String());
     final rows = await q.order('created_at', ascending: false).limit(15);
     return rows.map<Payment>((r) => Payment.fromMap(r)).toList();
+  }
+
+  /// Total of every successful payment, and how many there were.
+  Future<({int total, int count})> paidTotals() async {
+    final rows = await _client.from('payments').select('amount_mwk').eq('status', 'success');
+    var total = 0;
+    for (final r in rows) {
+      total += (r['amount_mwk'] as num).toInt();
+    }
+    return (total: total, count: rows.length);
   }
 
   Future<Payment?> payment(String id) async {

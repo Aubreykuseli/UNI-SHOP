@@ -28,6 +28,8 @@ import '../posting/my_listings_screen.dart';
 import '../posting/post_wizard_screen.dart';
 import '../profile/presentation/verification_screen.dart';
 import '../../core/ui/listing_placeholder.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../../core/realtime/topic_bus.dart';
 
 /// The seller dashboard: how listings are doing this period against the one before,
 /// the state of the account (plan, verification, reputation) and the shortcuts a seller needs.
@@ -47,16 +49,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _loading = true;
   bool _error = false;
   Timer? _timer;
+  late final LiveSubscription _live;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Counters (views, messages) refresh every minute; everything else the moment it changes.
     _timer = Timer.periodic(const Duration(seconds: 60), (_) => _load(silent: true));
+    _live = liveRefresh({Topic.listings, Topic.billing, Topic.deals, Topic.reviews}, () => _load(silent: true));
   }
 
   @override
   void dispose() {
+    _live.cancel();
     _timer?.cancel();
     super.dispose();
   }
@@ -107,7 +113,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (context, _) {
         final profile = session.profile;
         final isSeller = profile?.isSeller ?? false;
-        return Scaffold(
+        return AppScaffold(
           appBar: AppBar(
             title: Text('Dashboard', style: context.text.titleLarge),
             centerTitle: false,
@@ -140,7 +146,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ],
                           )
                         : _error || _data == null
-                            ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load your dashboard', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
+                            ? ScrollableCenter(child: StateMessage.loadFailed(what: 'your dashboard', onRetry: _load))
                             : _content(context, profile, _data!),
                   ),
           ),
@@ -257,7 +263,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 _SplitBar(products: n(listings, 'products'), services: n(listings, 'services')),
                 const SizedBox(height: Space.lg),
                 Row(children: [
-                  Expanded(child: AppButton(label: 'Manage', compact: true, variant: AppButtonVariant.outlined, onPressed: () => _push(const MyListingsScreen()))),
+                  Expanded(child: AppButton(label: 'My listings', compact: true, variant: AppButtonVariant.outlined, onPressed: () => _push(const MyListingsScreen()))),
                   const SizedBox(width: Space.md),
                   Expanded(child: AppButton(label: 'New listing', compact: true, leading: AppIcon(AppIcons.plus, size: 20, color: p.onAccent), onPressed: _newListing)),
                 ]),

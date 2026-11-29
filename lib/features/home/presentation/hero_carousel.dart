@@ -185,7 +185,9 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     final multi = n > 1;
     return LayoutBuilder(builder: (context, box) {
       final height = heroHeightFor(box.maxWidth);
-      return Semantics(
+      return MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3)),
+        child: Semantics(
         container: true,
         label: 'Trending products and services',
         child: SizedBox(
@@ -262,7 +264,7 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
             ),
           ),
         ),
-      );
+      ));
     });
   }
 }

@@ -15,6 +15,18 @@ import '../../../core/utils/image_pipeline.dart';
 import '../../../core/utils/validators.dart';
 import '../../auth/data/profile_repository.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
+import '../../../core/ui/app_scaffold.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/ui/skeleton.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient, UserAttributes;
+import '../../auth/data/auth_repository.dart';
+import '../../auth/data/catalog_repository.dart';
+import '../../auth/data/models.dart';
+import '../../auth/presentation/registration/password_strength_meter.dart';
+import '../../auth/presentation/registration/pickers.dart';
+import '../../auth/presentation/registration/registration_controller.dart';
+import '../../auth/presentation/registration/verification_panel.dart';
+import '../../auth/presentation/registration/wizard_steps.dart';
 
 /// Edit your own profile and privacy settings.
 class EditProfileScreen extends StatefulWidget {
@@ -24,13 +36,38 @@ class EditProfileScreen extends StatefulWidget {
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
-class _EditProfileScreenState extends State<EditProfileScreen> {
-  final _form = GlobalKey<FormState>();
+class _EditProfileScreenState extends State<EditProfileScreen> with SingleTickerProviderStateMixin {
+  static const _tabNames = ['Profile', 'Account', 'Selling', 'Privacy'];
+  // One form per tab so each tab validates on its own and the screen can jump to the one with a problem.
+  final _formKeys = List.generate(_tabNames.length, (_) => GlobalKey<FormState>());
+  late final TabController _tabs = TabController(length: _tabNames.length, vsync: this);
   final _repo = locator<ProfileRepository>();
   final _profile = session.profile!;
+  final _client = locator<SupabaseClient>();
   late String _name = _profile.fullName ?? '';
   late String _bio = _profile.bio ?? '';
-  late String _shop = _profile.sellerDisplayName ?? '';
+  late String _username = _profile.username ?? '';
+  late String _phone = _profile.phone ?? '';
+  late final String _origEmail = _client.auth.currentUser?.email ?? '';
+  late String _email = _origEmail;
+  String _password = '';
+  String _confirm = '';
+  final _confirmKey = GlobalKey<FormFieldState<String>>();
+  late Future<List<College>> _colleges = locator<CatalogRepository>().colleges();
+  College? _college;
+  Campus? _campus;
+  bool _collegeInit = false;
+  late final RegistrationController _c = RegistrationController(
+    mode: WizardMode.social,
+    auth: locator<AuthRepository>(),
+    profiles: _repo,
+    session: session,
+  )
+    ..role = _profile.role
+    ..sellerName = _profile.sellerDisplayName ?? ''
+    ..sellerWhatsapp = _profile.sellerWhatsapp ?? ''
+    ..sellerArea = _profile.sellerMeetingArea ?? ''
+    ..sellerCategoryIds.addAll(_profile.sellerCategoryIds);
   late bool _showUniversity = _profile.showUniversity;
   late bool _allowRecs = _profile.allowRecommendations;
   Uint8List? _avatar;
@@ -39,6 +76,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _busy = false;
   bool _picking = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _tabs.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _initCollege(List<College> all) {
+    if (_collegeInit) return;
+    _collegeInit = true;
+    for (final x in all) {
+      if (x.id == _profile.collegeId) {
+        _college = x;
+        for (final k in x.campuses) {
+          if (k.id == _profile.campusId) _campus = k;
+        }
+      }
+    }
+  }
 
   void _flag(String k, bool f) => setState(() => f ? _flags.add(k) : _flags.remove(k));
 
@@ -67,27 +135,61 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_form.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
+    int? firstBad;
+    for (var i = 0; i < _formKeys.length; i++) {
+      final ok = _formKeys[i].currentState?.validate() ?? true;
+      if (!ok) firstBad ??= i;
+    }
+    if (firstBad != null) {
+      _tabs.animateTo(firstBad);
+      setState(() => _error = 'Please fix the highlighted fields in the ${_tabNames[firstBad!]} tab.');
+      Haptic.error();
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      final username = _username.trim().toLowerCase();
+      if (username != _profile.username) {
+        final free = await locator<AuthRepository>().usernameAvailable(username);
+        if (!free) throw const AppException('That username is taken. Try another.');
+      }
+      final seller = _c.role == AppRole.seller;
       await _repo.updateMine({
         'full_name': _name.trim(),
+        'username': username,
+        'phone': Validators.normalizePhone(_phone) ?? _phone,
+        'college_id': _college!.id,
+        'campus_id': _campus!.id,
         'bio': _bio.trim().isEmpty ? null : _bio.trim(),
-        if (_profile.isSeller) 'seller_display_name': _shop.trim().isEmpty ? null : _shop.trim(),
+        'role': (_c.role ?? _profile.role ?? AppRole.buyer).name,
+        if (seller) ...?_c.sellerDetails?.toProfileMap(),
         'show_university': _showUniversity,
         'allow_recommendations': _allowRecs,
       });
       if (_avatar != null) await _repo.uploadAvatar(_avatar!);
       if (_cover != null) await _repo.uploadCover(_cover!);
+      var verifyFailed = false;
+      if (_c.role == AppRole.seller && _canVerify && _c.hasVerificationPhotos) {
+        try {
+          await _repo.submitVerification(idImage: _c.idImage!, selfie: _c.selfie!);
+        } catch (e, st) {
+          verifyFailed = true;
+          reportError(e, st, where: 'edit_profile_verification');
+        }
+      }
+      final newEmail = _email.trim().toLowerCase();
+      final emailChanged = newEmail.isNotEmpty && newEmail != _origEmail.toLowerCase();
+      if (emailChanged) await _client.auth.updateUser(UserAttributes(email: newEmail));
+      if (_password.isNotEmpty) await _client.auth.updateUser(UserAttributes(password: _password));
       await session.refreshProfile();
       if (!mounted) return;
       Haptic.success();
       Navigator.of(context).pop();
-      showAppSnack(context, 'Profile updated.');
+      showAppSnack(context, verifyFailed ? 'Profile updated, but your verification photos could not be uploaded. Try again from your profile.' : emailChanged ? 'Profile updated. Check $newEmail to confirm your new email.' : 'Profile updated.');
     } catch (e, st) {
       Haptic.error();
       if (mounted) setState(() => _error = friendlyMessage(e));
@@ -97,120 +199,444 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  bool get _canVerify =>
+      _profile.verification == VerificationStatus.notVerified || _profile.verification == VerificationStatus.rejected;
+
+  Widget _universityFields() {
+    return FutureBuilder<List<College>>(
+      future: _colleges,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Column(children: [Skeleton(height: 56), SizedBox(height: Space.lg), Skeleton(height: 56)]);
+        }
+        if (snap.hasError || (snap.data ?? []).isEmpty) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const InlineNotice('We could not load the list of colleges. Check your connection and try again.'),
+            const SizedBox(height: Space.lg),
+            AppButton(
+              label: 'Try again',
+              variant: AppButtonVariant.outlined,
+              expand: false,
+              onPressed: () => setState(() => _colleges = locator<CatalogRepository>().colleges(refresh: true)),
+            ),
+          ]);
+        }
+        final colleges = snap.data!;
+        _initCollege(colleges);
+        return Column(children: [
+          SelectField<College>(
+            label: 'University or college',
+            icon: AppIcons.cap,
+            value: _college,
+            display: (x) => x.label,
+            emptyError: 'Choose your university or college.',
+            onOpen: (ctx) => showSearchSheet<College>(ctx, title: 'University or college', items: colleges, labelOf: (x) => x.label, selected: _college),
+            onSelected: (x) => setState(() {
+              if (_college?.id != x.id) _campus = null;
+              _college = x;
+              if (x.campuses.length == 1) _campus = x.campuses.first;
+            }),
+          ),
+          const SizedBox(height: Space.lg),
+          SelectField<Campus>(
+            key: ValueKey('campus-${_college?.id}-${_campus?.id}'),
+            label: 'Campus',
+            icon: AppIcons.mapPin,
+            value: _campus,
+            display: (x) => x.city == null ? x.name : '${x.name}, ${x.city}',
+            enabled: _college != null,
+            emptyError: _college == null ? 'Choose a university first.' : 'Choose your campus.',
+            onOpen: (ctx) => showSearchSheet<Campus>(ctx, title: 'Campus', items: _college!.campuses, labelOf: (x) => x.name, subtitleOf: (x) => x.city, selected: _campus),
+            onSelected: (x) => setState(() => _campus = x),
+          ),
+        ]);
+      },
+    );
+  }
+
+  /// Cover photo and profile picture at full width, the same layout as the public profile.
+  /// Each has a camera button to change it.
+  Widget _header(BuildContext context) {
     final p = context.palette;
     final coverUrl = _repo.avatarUrl(_profile.coverPath);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Edit profile', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: _busy ? null : () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: ContentWidth(
-            maxWidth: 560,
-            child: Form(
-              key: _form,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const SizedBox(height: Space.lg),
-                Text('Cover photo', style: context.text.titleMedium),
-                const SizedBox(height: Space.sm),
-                Semantics(
-                  button: true,
-                  label: 'Change cover photo',
-                  child: InkWell(
-                    borderRadius: Radii.rMd,
-                    onTap: _picking ? null : () => _pick(cover: true),
-                    child: ClipRRect(
-                      borderRadius: Radii.rMd,
-                      child: AspectRatio(
-                        aspectRatio: 2.6,
-                        child: _cover != null
-                            ? Image.memory(_cover!, fit: BoxFit.cover)
-                            : coverUrl != null
-                                ? Image.network(coverUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: p.surfaceAlt))
-                                : Container(color: p.surfaceAlt, alignment: Alignment.center, child: AppIcon(AppIcons.image, size: 32, color: p.muted)),
-                      ),
-                    ),
+    const avatarSize = 88.0;
+    const overhang = 48.0;
+    return LayoutBuilder(builder: (context, box) {
+      final coverH = box.maxWidth / 2.6;
+      return SizedBox(
+        width: double.infinity,
+        height: coverH + overhang,
+        child: Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: coverH,
+            child: _cover != null
+                ? Image.memory(_cover!, fit: BoxFit.cover)
+                : coverUrl != null
+                    ? Image.network(coverUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: p.surfaceAlt))
+                    : Container(color: p.surfaceAlt),
+          ),
+          Positioned(
+            right: Space.md,
+            top: coverH - 40 - Space.md,
+            child: _CameraButton(label: 'Change cover photo', size: 40, busy: _picking, onTap: () => _pick(cover: true)),
+          ),
+          Positioned(
+            left: Space.lg,
+            top: coverH - 40,
+            child: SizedBox(
+              width: avatarSize + 8,
+              height: avatarSize + 8,
+              child: Stack(clipBehavior: Clip.none, children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: Container(
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: p.bg, width: 4)),
+                    child: UserAvatar(name: _name, path: _profile.avatarPath, bytes: _avatar, size: avatarSize),
                   ),
                 ),
-                const SizedBox(height: Space.xl),
-                Row(children: [
-                  UserAvatar(name: _name, path: _profile.avatarPath, bytes: _avatar, size: 76),
-                  const SizedBox(width: Space.lg),
-                  Expanded(child: AppButton(label: 'Change photo', variant: AppButtonVariant.outlined, expand: false, loading: _picking, leading: AppIcon(AppIcons.camera, size: 18, color: p.ink), onPressed: () => _pick(cover: false))),
-                ]),
-                const SizedBox(height: Space.xl),
-                AppTextField(
-                  label: 'Full name',
-                  icon: AppIcons.user,
-                  initialValue: _name,
-                  textCapitalization: TextCapitalization.words,
-                  validator: Validators.fullName,
-                  moderated: true,
-                  onFlagChanged: (f) => _flag('name', f),
-                  onChanged: (v) => _name = v,
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: _CameraButton(label: 'Change profile photo', size: 34, busy: _picking, onTap: () => _pick(cover: false)),
                 ),
-                const SizedBox(height: Space.lg),
-                AppTextField(
-                  label: 'Bio',
-                  initialValue: _bio,
-                  minLines: 3,
-                  maxLines: 5,
-                  maxLength: 300,
-                  textCapitalization: TextCapitalization.sentences,
-                  validator: Validators.bio,
-                  moderated: true,
-                  onFlagChanged: (f) => _flag('bio', f),
-                  onChanged: (v) => _bio = v,
-                ),
-                if (_profile.isSeller) ...[
-                  const SizedBox(height: Space.lg),
-                  AppTextField(
-                    label: 'Shop or display name',
-                    icon: AppIcons.store,
-                    initialValue: _shop,
-                    maxLength: 40,
-                    validator: (v) => Validators.required(v, 'A display name'),
-                    moderated: true,
-                    onFlagChanged: (f) => _flag('shop', f),
-                    onChanged: (v) => _shop = v,
-                  ),
-                ],
-                const SizedBox(height: Space.xl),
-                Text('Privacy', style: context.text.titleLarge),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Show my university and campus', style: context.text.titleMedium),
-                  subtitle: Text('Anyone viewing your profile can see where you study. Your listings still appear in your campus feed.', style: context.text.bodySmall),
-                  value: _showUniversity,
-                  onChanged: (v) {
-                    Haptic.toggle();
-                    setState(() => _showUniversity = v);
-                  },
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('Allow recommendations', style: context.text.titleMedium),
-                  subtitle: Text('People you have chatted with can recommend you. Turning this off hides the button.', style: context.text.bodySmall),
-                  value: _allowRecs,
-                  onChanged: (v) {
-                    Haptic.toggle();
-                    setState(() => _allowRecs = v);
-                  },
-                ),
-                Text('Your phone number and email are never shown on your public profile.', style: context.text.bodySmall),
-                if (_error != null) ...[const SizedBox(height: Space.lg), InlineNotice(_error!)],
-                const SizedBox(height: Space.xl),
-                AppButton(label: 'Save changes', loading: _busy, onPressed: _flags.isNotEmpty ? null : _save),
-                const SizedBox(height: Space.xl),
               ]),
             ),
+          ),
+        ]),
+      );
+    });
+  }
+
+  Widget _tab(int i, List<Widget> children) {
+    return Offstage(
+      offstage: _tabs.index != i,
+      child: ContentWidth(
+        maxWidth: 560,
+        child: Form(
+          key: _formKeys[i],
+          child: Padding(
+            padding: const EdgeInsets.only(top: Space.lg, bottom: Space.xl),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
           ),
         ),
       ),
     );
   }
+
+  Widget _profileTab() => _tab(0, [
+        _Group(title: 'Basic info', children: [
+          AppTextField(
+            label: 'Full name',
+            icon: AppIcons.user,
+            initialValue: _name,
+            textCapitalization: TextCapitalization.words,
+            validator: Validators.fullName,
+            moderated: true,
+            onFlagChanged: (f) => _flag('name', f),
+            onChanged: (v) => setState(() => _name = v),
+          ),
+          const SizedBox(height: Space.lg),
+          AppTextField(
+            label: 'Username',
+            icon: AppIcons.user,
+            initialValue: _username,
+            helper: '3 to 20 letters, numbers or underscores.',
+            validator: Validators.username,
+            moderated: true,
+            maxLength: 20,
+            onFlagChanged: (f) => _flag('username', f),
+            onChanged: (v) => _username = v.trim().toLowerCase(),
+          ),
+          const SizedBox(height: Space.lg),
+          AppTextField(
+            label: 'Bio (optional)',
+            initialValue: _bio,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: 300,
+            textCapitalization: TextCapitalization.sentences,
+            validator: Validators.bio,
+            moderated: true,
+            onFlagChanged: (f) => _flag('bio', f),
+            onChanged: (v) => _bio = v,
+          ),
+        ]),
+        const SizedBox(height: Space.lg),
+        _Group(title: 'Where you study', children: [_universityFields()]),
+      ]);
+
+  Widget _accountTab() => _tab(1, [
+        _Group(title: 'Contact', children: [
+          AppTextField(
+            label: 'Email',
+            icon: AppIcons.mail,
+            initialValue: _email,
+            keyboardType: TextInputType.emailAddress,
+            helper: 'Changing it sends a confirmation link to the new address.',
+            validator: Validators.email,
+            onChanged: (v) => _email = v,
+          ),
+          const SizedBox(height: Space.lg),
+          AppTextField(
+            label: 'Phone number',
+            icon: AppIcons.phone,
+            initialValue: _phone,
+            hint: '0888 123 456',
+            keyboardType: TextInputType.phone,
+            validator: Validators.phone,
+            onChanged: (v) => _phone = v,
+          ),
+        ]),
+        const SizedBox(height: Space.lg),
+        _Group(
+          title: 'Change password',
+          subtitle: 'Leave blank to keep your current password.',
+          children: [
+            PasswordVisibilityGroup(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AppTextField(
+                  label: 'New password',
+                  icon: AppIcons.lock,
+                  obscure: true,
+                  autofillHints: const [AutofillHints.newPassword],
+                  validator: (v) => (v == null || v.isEmpty) ? null : Validators.password(v),
+                  onChanged: (v) {
+                    setState(() => _password = v);
+                    if (_confirm.isNotEmpty) _confirmKey.currentState?.validate();
+                  },
+                ),
+                if (_password.isNotEmpty) ...[
+                  const SizedBox(height: Space.md),
+                  PasswordStrengthMeter(password: _password),
+                ],
+                const SizedBox(height: Space.lg),
+                AppTextField(
+                  fieldKey: _confirmKey,
+                  label: 'Confirm new password',
+                  icon: AppIcons.lock,
+                  obscure: true,
+                  autofillHints: const [AutofillHints.newPassword],
+                  validator: (v) => _password.isEmpty ? null : Validators.confirmPassword(v, _password),
+                  onChanged: (v) => _confirm = v,
+                ),
+              ]),
+            ),
+          ],
+        ),
+      ]);
+
+  Widget _sellingTab() => _tab(2, [
+        _Group(title: 'I want to', children: [
+          RoleCard(
+            icon: AppIcons.bag,
+            title: 'Buy',
+            body: _profile.isSeller ? 'Sellers can always buy too.' : 'Browse listings, message sellers and save favourites.',
+            selected: _c.role == AppRole.buyer,
+            onTap: () {
+              if (_profile.isSeller) return;
+              setState(() => _c.role = AppRole.buyer);
+            },
+          ),
+          const SizedBox(height: Space.md),
+          RoleCard(
+            icon: AppIcons.store,
+            title: 'Sell',
+            body: 'Post products and services. Your first ${AppConfig.freeListingLimit} listings are free. You can still buy.',
+            selected: _c.role == AppRole.seller,
+            onTap: () => setState(() => _c.role = AppRole.seller),
+          ),
+        ]),
+        if (_c.role == AppRole.seller) ...[
+          const SizedBox(height: Space.lg),
+          _Group(title: 'Seller details', children: [SellerFields(c: _c)]),
+          if (_canVerify) ...[
+            const SizedBox(height: Space.lg),
+            _Group(
+              title: 'Verify your identity',
+              subtitle: 'Optional. Verified sellers get a badge that builds trust with buyers. Add both photos to submit for review.',
+              children: [
+                VerificationPanel(
+                  idImage: _c.idImage,
+                  selfie: _c.selfie,
+                  onId: (b) => setState(() => _c.idImage = b),
+                  onSelfie: (b) => setState(() => _c.selfie = b),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ]);
+
+  Widget _privacyTab() => _tab(3, [
+        _Group(title: 'Who sees what', children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Show my university and campus', style: context.text.titleMedium),
+            subtitle: Text('Anyone viewing your profile can see where you study. Your listings still appear in your campus feed.', style: context.text.bodySmall),
+            value: _showUniversity,
+            onChanged: (v) {
+              Haptic.toggle();
+              setState(() => _showUniversity = v);
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Allow recommendations', style: context.text.titleMedium),
+            subtitle: Text('People you have chatted with can recommend you. Turning this off hides the button.', style: context.text.bodySmall),
+            value: _allowRecs,
+            onChanged: (v) {
+              Haptic.toggle();
+              setState(() => _allowRecs = v);
+            },
+          ),
+          const SizedBox(height: Space.sm),
+          Text('Your phone number and email are never shown on your public profile.', style: context.text.bodySmall),
+        ]),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AppScaffold(
+      appBar: AppBar(
+        title: Text('Edit profile', style: context.text.titleLarge),
+        leading: IconButton(tooltip: 'Back', onPressed: _busy ? null : () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(children: [
+          Expanded(
+            child: CustomScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverToBoxAdapter(child: _header(context)),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _TabBarDelegate(
+                    background: p.bg,
+                    border: p.border,
+                    bar: TabBar(
+                      controller: _tabs,
+                      labelColor: p.ink,
+                      unselectedLabelColor: p.muted,
+                      indicatorColor: p.primary,
+                      dividerColor: Colors.transparent,
+                      labelStyle: context.text.labelLarge,
+                      unselectedLabelStyle: context.text.labelLarge,
+                      onTap: (_) => Haptic.toggle(),
+                      tabs: [for (final n in _tabNames) Tab(text: n)],
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _profileTab(),
+                    _accountTab(),
+                    _sellingTab(),
+                    _privacyTab(),
+                  ]),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(color: p.bg, border: Border(top: BorderSide(color: p.border))),
+            padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.md),
+            child: ContentWidth(
+              maxWidth: 560,
+              padding: EdgeInsets.zero,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (_error != null) ...[InlineNotice(_error!), const SizedBox(height: Space.md)],
+                AppButton(label: 'Save changes', loading: _busy, onPressed: (_flags.isNotEmpty || _c.hasFlags) ? null : _save),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A titled card that groups related fields inside a tab.
+class _Group extends StatelessWidget {
+  const _Group({required this.title, this.subtitle, required this.children});
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(Space.lg),
+      decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border), color: p.surface),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: context.text.titleMedium),
+        if (subtitle != null) ...[const SizedBox(height: Space.xs), Text(subtitle!, style: context.text.bodySmall)],
+        const SizedBox(height: Space.md),
+        ...children,
+      ]),
+    );
+  }
+}
+
+/// Round camera button laid over the cover photo or the profile picture.
+class _CameraButton extends StatelessWidget {
+  const _CameraButton({required this.label, required this.size, required this.onTap, this.busy = false});
+
+  final String label;
+  final double size;
+  final VoidCallback onTap;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: busy ? null : onTap,
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: p.surface, border: Border.all(color: p.border)),
+          child: busy
+              ? SizedBox(width: size * 0.45, height: size * 0.45, child: const CircularProgressIndicator(strokeWidth: 2))
+              : AppIcon(AppIcons.camera, size: size * 0.5, color: p.ink),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabBarDelegate extends SliverPersistentHeaderDelegate {
+  _TabBarDelegate({required this.bar, required this.background, required this.border});
+
+  final TabBar bar;
+  final Color background;
+  final Color border;
+
+  @override
+  double get minExtent => kTextTabBarHeight + 1;
+  @override
+  double get maxExtent => kTextTabBarHeight + 1;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) => Container(
+        decoration: BoxDecoration(color: background, border: Border(bottom: BorderSide(color: border))),
+        child: bar,
+      );
+
+  @override
+  bool shouldRebuild(covariant _TabBarDelegate old) => true;
 }

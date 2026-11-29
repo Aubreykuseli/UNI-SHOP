@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
@@ -16,6 +15,8 @@ import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import 'billing_repository.dart';
+import '../../core/ui/app_scaffold.dart';
+import '../../core/realtime/topic_bus.dart';
 
 class BillingScreen extends StatefulWidget {
   const BillingScreen({super.key});
@@ -28,60 +29,50 @@ class _BillingScreenState extends State<BillingScreen> {
   final _repo = locator<BillingRepository>();
   BillingSummary? _summary;
   List<Plan> _plans = const [];
-  final List<Payment> _payments = [];
   String? _planId;
   bool _loading = true;
   bool _error = false;
-  bool _moreHistory = false;
-  bool _loadingMore = false;
+
+  late final LiveSubscription _live;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // A payment went through, the plan was extended or ended, or plan prices changed.
+    _live = liveRefresh({Topic.billing, Topic.catalog}, () => _load(silent: true));
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = false;
-    });
+  @override
+  void dispose() {
+    _live.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = false;
+      });
+    }
     try {
-      final r = await Future.wait([_repo.summary(), _repo.plans(), _repo.payments()]);
+      final r = await Future.wait([_repo.summary(), _repo.plans()]);
       if (!mounted) return;
       setState(() {
         _summary = r[0] as BillingSummary;
         _plans = r[1] as List<Plan>;
-        final pay = r[2] as List<Payment>;
-        _payments
-          ..clear()
-          ..addAll(pay);
-        _moreHistory = pay.length >= 15;
         _planId ??= _plans.isEmpty ? null : (_summary!.planId ?? _plans.last.id);
         _loading = false;
       });
     } catch (e, st) {
       reportError(e, st, where: 'billing_load');
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           _loading = false;
           _error = true;
         });
       }
-    }
-  }
-
-  Future<void> _loadMore() async {
-    setState(() => _loadingMore = true);
-    try {
-      final page = await _repo.payments(before: _payments.last.createdAt);
-      if (!mounted) return;
-      setState(() {
-        _payments.addAll(page);
-        _moreHistory = page.length >= 15;
-      });
-    } catch (_) {/* keep list */} finally {
-      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -112,9 +103,9 @@ class _BillingScreenState extends State<BillingScreen> {
   String _statusBody(BillingSummary s) {
     switch (s.status) {
       case 'active':
-        return 'Renews or ends on ${shortDate(s.periodEnd!)}. Paying early adds time to your current plan. You can have as many live listings as you like.';
+        return 'Renews or ends on ${shortDate(s.periodEnd!)}. Paying early adds time to your current plan. You can have as many live listings and photos as you like.';
       default:
-        return 'You have ${s.liveListings} of ${s.freeLimit} free live listings, products or services. Choose a plan to post more.';
+        return 'You have ${s.liveListings} of ${s.freeLimit} free live listings, products or services, with up to 2 photos each. Choose a plan for more listings and unlimited photos.';
     }
   }
 
@@ -122,7 +113,7 @@ class _BillingScreenState extends State<BillingScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = _summary;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Billing', style: context.text.titleLarge),
         leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
@@ -131,7 +122,7 @@ class _BillingScreenState extends State<BillingScreen> {
         child: _loading
             ? const Padding(padding: EdgeInsets.all(Space.lg), child: Column(children: [Skeleton(height: 110), SizedBox(height: Space.lg), Skeleton(height: 90), SizedBox(height: Space.md), Skeleton(height: 90)]))
             : _error || s == null
-                ? StateMessage(icon: AppIcons.wifiOff, title: 'Could not load billing', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load)
+                ? StateMessage.loadFailed(what: 'billing', onRetry: _load)
                 : RefreshIndicator(
                     onRefresh: _load,
                     child: ListView(
@@ -168,15 +159,6 @@ class _BillingScreenState extends State<BillingScreen> {
                             ),
                             const SizedBox(height: Space.sm),
                             Text('You will get a prompt on your phone to approve the payment with your mobile money PIN.', style: context.text.bodySmall),
-                            const SizedBox(height: Space.xl),
-                            Text('Payment history', style: context.text.titleLarge),
-                            const SizedBox(height: Space.sm),
-                            if (_payments.isEmpty)
-                              Text('No payments yet.', style: context.text.bodyMedium?.copyWith(color: p.muted))
-                            else ...[
-                              for (final pay in _payments) _PaymentRow(pay),
-                              if (_moreHistory) AppButton(label: 'Show more', variant: AppButtonVariant.outlined, loading: _loadingMore, onPressed: _loadMore),
-                            ],
                             const SizedBox(height: Space.xl),
                           ]),
                         ),
@@ -227,79 +209,6 @@ class _PlanTile extends StatelessWidget {
             ]),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PaymentRow extends StatelessWidget {
-  const _PaymentRow(this.pay);
-  final Payment pay;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final (label, color) = switch (pay.status) {
-      'success' => ('Paid', p.success),
-      'pending' => ('Pending', p.link),
-      'expired' => ('Expired', p.muted),
-      _ => ('Failed', p.error),
-    };
-    return Semantics(
-      button: true,
-      label: '${pay.planId} plan, ${formatMwk(pay.amount)}, $label, ${shortDate(pay.createdAt)}',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: () => showModalBottomSheet<void>(context: context, builder: (_) => _Receipt(pay)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.md),
-          child: Row(children: [
-            AppIcon(AppIcons.receipt, color: p.muted),
-            const SizedBox(width: Space.md),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${pay.planId[0].toUpperCase()}${pay.planId.substring(1)} plan', style: context.text.titleMedium), Text(shortDate(pay.createdAt), style: context.text.bodySmall)])),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text(formatMwk(pay.amount), style: context.text.titleMedium), Text(label, style: context.text.labelMedium?.copyWith(color: color))]),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _Receipt extends StatelessWidget {
-  const _Receipt(this.pay);
-  final Payment pay;
-
-  String get _text => [
-        'UNI-SHOP receipt',
-        'Plan: ${pay.planId}',
-        'Amount: ${formatMwk(pay.amount)}',
-        'Status: ${pay.status}',
-        'Date: ${shortDate(pay.createdAt)} ${clockTime(pay.createdAt)}',
-        if (pay.operator != null) 'Paid with: ${pay.operator}${pay.last4 == null ? '' : ' ending ${pay.last4}'}',
-        if (pay.reference != null) 'Reference: ${pay.reference}',
-      ].join('\n');
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Receipt', style: context.text.headlineSmall),
-          const SizedBox(height: Space.lg),
-          for (final line in _text.split('\n').skip(1))
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(width: 96, child: Text(line.split(': ').first, style: context.text.bodyMedium?.copyWith(color: p.muted))),
-                Expanded(child: Text(line.split(': ').skip(1).join(': '), style: context.text.titleMedium)),
-              ]),
-            ),
-          if ((pay.failureReason ?? '').isNotEmpty) Text('Reason: ${pay.failureReason}', style: context.text.bodySmall),
-          const SizedBox(height: Space.lg),
-          AppButton(label: 'Share receipt', variant: AppButtonVariant.outlined, leading: AppIcon(AppIcons.share, size: 18, color: p.ink), onPressed: () => Share.share(_text, subject: 'UNI-SHOP receipt')),
-        ]),
       ),
     );
   }

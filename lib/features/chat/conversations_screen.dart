@@ -15,6 +15,7 @@ import '../notifications/badge_controller.dart';
 import '../home/presentation/top_bar_actions.dart';
 import 'chat_repository.dart';
 import 'chat_screen.dart';
+import '../../core/ui/app_scaffold.dart';
 
 /// The Messages tab.
 class ConversationsScreen extends StatefulWidget {
@@ -123,7 +124,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(title: Text('Messages', style: context.text.titleLarge), centerTitle: false, actions: const [TopBarActions()]),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -133,7 +134,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         child: _loading
             ? ListView(children: List.generate(6, (_) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 60))))
             : _error
-                ? ScrollableCenter(child: StateMessage(icon: AppIcons.wifiOff, title: 'Could not load messages', message: 'Check your connection and try again.', actionLabel: 'Try again', onAction: _load))
+                ? ScrollableCenter(child: StateMessage.loadFailed(what: 'messages', onRetry: _load))
                 : _items.isEmpty
                     ? ScrollableCenter(child: StateMessage(icon: AppIcons.message, title: 'No conversations yet', message: 'Open a listing and tap Message to start talking to the seller.'))
                     : ListView.separated(
@@ -171,11 +172,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Row(children: [
-                                            Flexible(child: Text(c.otherName, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.titleMedium)),
-                                            const SizedBox(width: Space.sm),
-                                            VerifiedBadge(verified: c.otherVerified, compact: true),
-                                            const Spacer(),
-                                            if (c.lastMessageAt != null) Text(timeAgo(c.lastMessageAt!), style: context.text.bodySmall),
+                                            Expanded(
+                                              child: Row(children: [
+                                                Flexible(child: Text(c.otherName, maxLines: 2, overflow: TextOverflow.ellipsis, softWrap: true, style: context.text.titleMedium)),
+                                                const SizedBox(width: Space.sm),
+                                                VerifiedBadge(verified: c.otherVerified, compact: true),
+                                              ]),
+                                            ),
+                                            if (c.lastMessageAt != null) ...[const SizedBox(width: Space.sm), Text(timeAgo(c.lastMessageAt!), style: context.text.bodySmall)],
                                           ]),
                                           if (c.listingTitle != null) Text(c.listingTitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: p.link)),
                                           Row(children: [

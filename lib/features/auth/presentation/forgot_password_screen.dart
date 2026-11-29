@@ -15,6 +15,7 @@ import '../../../core/utils/errors.dart';
 import '../../../core/utils/validators.dart';
 import '../data/auth_repository.dart';
 import 'registration/password_strength_meter.dart';
+import '../../../core/ui/app_scaffold.dart';
 
 /// Two steps: ask for the email, then enter the 6-digit code with a new password.
 class ForgotPasswordScreen extends StatefulWidget {
@@ -102,7 +103,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Back',

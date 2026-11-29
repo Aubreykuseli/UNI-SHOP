@@ -1,16 +1,41 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/di/service_locator.dart';
+import '../../core/services/network_status.dart';
 import '../../core/session/session_controller.dart';
 
 /// Unread counts for the Messages tab and the notification bell, kept live with
 /// Supabase Realtime. Also marks incoming messages as delivered.
-class BadgeController extends ChangeNotifier {
+class BadgeController extends ChangeNotifier with WidgetsBindingObserver {
   BadgeController(this._client, this._session) {
     _session.addListener(_onSession);
+    WidgetsBinding.instance.addObserver(this);
+    if (locator.isRegistered<NetworkStatus>()) _reconnect = locator<NetworkStatus>().onReconnect.listen((_) => _resync());
     _onSession();
+  }
+
+  StreamSubscription<void>? _reconnect;
+
+  /// Coming back to the app or getting the connection back: anything sent to me meanwhile has now reached
+  /// my phone (so the sender sees two ticks), and open lists reload.
+  void _resync() {
+    if (_uid == null) return;
+    refresh();
+    _deliverAll();
+    messageTick++;
+    notificationTick++;
+    notifyListeners();
+  }
+
+  void _deliverAll() => _client.rpc('mark_all_delivered').catchError((_) {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _resync();
   }
 
   final SupabaseClient _client;
@@ -39,6 +64,7 @@ class BadgeController extends ChangeNotifier {
       return;
     }
     refresh();
+    _deliverAll();
     _channel = _client
         .channel('badges:$id')
         .onPostgresChanges(
@@ -66,8 +92,14 @@ class BadgeController extends ChangeNotifier {
             _scheduleRefresh();
           },
         )
-        .subscribe();
+        .subscribe((status, _) {
+      // A dropped connection that comes back: catch up on anything missed.
+      if (status == RealtimeSubscribeStatus.subscribed && _wasSubscribed) _resync();
+      _wasSubscribed = status == RealtimeSubscribeStatus.subscribed || _wasSubscribed;
+    });
   }
+
+  bool _wasSubscribed = false;
 
   void _scheduleRefresh() {
     _debounce?.cancel();
@@ -86,6 +118,7 @@ class BadgeController extends ChangeNotifier {
   }
 
   void _teardown() {
+    _wasSubscribed = false;
     final ch = _channel;
     _channel = null;
     if (ch != null) _client.removeChannel(ch);
@@ -94,6 +127,8 @@ class BadgeController extends ChangeNotifier {
   @override
   void dispose() {
     _debounce?.cancel();
+    _reconnect?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_onSession);
     _teardown();
     super.dispose();

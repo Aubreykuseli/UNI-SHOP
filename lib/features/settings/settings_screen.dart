@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../../core/di/service_locator.dart';
+import '../../core/services/presence_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/ui/feedback.dart';
+import '../../core/utils/errors.dart';
 import '../../core/ui/icons.dart';
 import '../../core/ui/layout.dart';
 import '../../core/ui/powered_by.dart';
 import '../account/account_standing_screen.dart';
-import '../listings/favorites_screen.dart';
+import '../auth/presentation/auth_helpers.dart';
 import '../notifications/notification_prefs_screen.dart';
-import '../profile/presentation/edit_profile_screen.dart';
 import 'about_sheet.dart';
 import 'legal_screen.dart';
+import '../../core/ui/app_scaffold.dart';
 
 /// App settings: appearance, notifications, account and privacy, legal pages and about.
 class SettingsScreen extends StatelessWidget {
@@ -24,7 +26,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = locator<ThemeController>();
-    return Scaffold(
+    return AppScaffold(
       appBar: AppBar(
         title: Text('Settings', style: context.text.titleLarge),
         centerTitle: false,
@@ -56,22 +58,21 @@ class SettingsScreen extends StatelessWidget {
                 ]),
               ),
               const _Heading('Alerts'),
-              _Tile(icon: AppIcons.bell, label: 'Alert settings', onTap: () => _push(context, const NotificationPrefsScreen())),
+              _Tile(icon: AppIcons.settings, label: 'Alert settings', onTap: () => _push(context, const NotificationPrefsScreen())),
+              const _Heading('Privacy'),
+              const _PresenceTile(),
               const _Heading('Account'),
-              _Tile(icon: AppIcons.user, label: 'Edit profile and privacy', onTap: () => _push(context, const EditProfileScreen())),
-              const Divider(),
-              _Tile(icon: AppIcons.shieldCheck, label: 'Account standing', onTap: () => _push(context, const AccountStandingScreen())),
-              const Divider(),
-              _Tile(icon: AppIcons.bookmark, label: 'Saved items', onTap: () => _push(context, const FavoritesScreen())),
+              _Tile(icon: AppIcons.shield, label: 'Account standing', onTap: () => _push(context, const AccountStandingScreen())),
               const _Heading('About'),
               _Tile(icon: AppIcons.info, label: 'About UNI-SHOP', onTap: () => showAboutSheet(context)),
               const Divider(),
-              _Tile(icon: AppIcons.receipt, label: 'Terms of Service', onTap: () => _push(context, const LegalDocScreen(title: 'Terms of Service', sections: termsSections))),
+              _Tile(icon: AppIcons.fileText, label: 'Terms of Service', onTap: () => _push(context, const LegalDocScreen(title: 'Terms of Service', sections: termsSections))),
               const Divider(),
-              _Tile(icon: AppIcons.shieldCheck, label: 'Privacy Policy', onTap: () => _push(context, const LegalDocScreen(title: 'Privacy Policy', sections: privacySections))),
+              _Tile(icon: AppIcons.lock, label: 'Privacy Policy', onTap: () => _push(context, const LegalDocScreen(title: 'Privacy Policy', sections: privacySections))),
               const SizedBox(height: Space.xl),
               Center(child: Text('Version $appVersion', style: context.text.bodySmall)),
               const Center(child: PoweredBy()),
+              const Center(child: PoweredBySocial()),
               const SizedBox(height: Space.xl),
             ]),
           ),
@@ -110,4 +111,68 @@ class _Tile extends StatelessWidget {
           onTap();
         },
       );
+}
+
+/// Show online status and last seen. Like WhatsApp, turning it off also hides other people's status from you.
+class _PresenceTile extends StatefulWidget {
+  const _PresenceTile();
+
+  @override
+  State<_PresenceTile> createState() => _PresenceTileState();
+}
+
+class _PresenceTileState extends State<_PresenceTile> {
+  final _presence = locator<PresenceService>();
+  bool _on = true;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrent();
+  }
+
+  /// Reads the saved value in the background. The switch works straight away, it never waits for this.
+  Future<void> _loadCurrent() async {
+    if (!session.signedIn) return;
+    final v = await _presence.sharing();
+    if (mounted && !_saving) setState(() => _on = v);
+  }
+
+  Future<void> _change(bool v) async {
+    if (!session.signedIn) {
+      final ok = await requireAuth(context, reason: 'Sign in to change your privacy settings.');
+      if (!ok || !mounted) return;
+      await _loadCurrent();
+      return;
+    }
+    Haptic.toggle();
+    setState(() {
+      _on = v;
+      _saving = true;
+    });
+    try {
+      await _presence.setSharing(v);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _on = !v);
+        showAppSnack(context, friendlyMessage(e), isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      secondary: AppIcon(AppIcons.eye, color: p.ink),
+      title: Text('Online status and last seen', style: context.text.titleMedium),
+      subtitle: Text('People you chat with see when you are online. If you turn this off, you will not see theirs either.', style: context.text.bodySmall),
+      value: _on,
+      onChanged: _saving ? null : _change,
+    );
+  }
 }
