@@ -1,3 +1,4 @@
+import '../../core/ui/app_scaffold.dart';
 import 'dart:async';
 import 'dart:ui';
 
@@ -9,6 +10,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/ui/icons.dart';
 import '../home/data/listings_repository.dart';
 import '../../core/ui/listing_placeholder.dart';
+import '../../core/ui/net_image.dart';
 
 /// Auto-advancing carousel that pauses on touch, with a tappable thumbnail strip
 /// and a full-screen zoomable viewer.
@@ -50,13 +52,13 @@ class _ListingGalleryState extends State<ListingGallery> {
   Widget _image(int i, {BoxFit fit = BoxFit.cover}) {
     final p = context.palette;
     final thumbUrl = i < widget.thumbs.length ? _repo.imageUrl(widget.thumbs[i]) : null;
-    return CachedNetworkImage(
+    return NetImage(
       imageUrl: _repo.imageUrl(widget.images[i]),
       fit: fit,
       fadeInDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
       placeholder: (_, __) => thumbUrl == null
           ? Container(color: p.surfaceAlt)
-          : ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: CachedNetworkImage(imageUrl: thumbUrl, fit: fit)),
+          : ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: NetImage(imageUrl: thumbUrl, fit: fit)),
       errorWidget: (_, __, ___) => const ListingImagePlaceholder(),
     );
   }
@@ -128,7 +130,7 @@ class _ListingGalleryState extends State<ListingGallery> {
                     width: 56,
                     decoration: BoxDecoration(borderRadius: Radii.rSm, border: Border.all(color: i == _index ? p.accent : p.border, width: i == _index ? 2.5 : 1)),
                     clipBehavior: Clip.antiAlias,
-                    child: i < widget.thumbs.length ? CachedNetworkImage(imageUrl: _repo.imageUrl(widget.thumbs[i]), fit: BoxFit.cover) : Container(color: p.surfaceAlt),
+                    child: i < widget.thumbs.length ? NetImage(imageUrl: _repo.imageUrl(widget.thumbs[i]), fit: BoxFit.cover) : Container(color: p.surfaceAlt),
                   ),
                 ),
               ),
@@ -161,7 +163,7 @@ class _FullScreenGalleryState extends State<_FullScreenGallery> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
@@ -176,7 +178,7 @@ class _FullScreenGalleryState extends State<_FullScreenGallery> {
         itemBuilder: (_, i) => InteractiveViewer(
           minScale: 1,
           maxScale: 5,
-          child: Center(child: CachedNetworkImage(imageUrl: widget.repo.imageUrl(widget.images[i]), fit: BoxFit.contain, placeholder: (_, __) => const CircularProgressIndicator())),
+          child: Center(child: NetImage(imageUrl: widget.repo.imageUrl(widget.images[i]), fit: BoxFit.contain, placeholder: (_, __) => const CircularProgressIndicator())),
         ),
       ),
     );

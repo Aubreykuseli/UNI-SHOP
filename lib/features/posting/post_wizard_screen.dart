@@ -1,3 +1,4 @@
+import '../../core/ui/network_banner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
@@ -23,6 +24,7 @@ import 'location_picker_screen.dart';
 import 'post_controller.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../billing/billing_screen.dart';
+import '../../core/ui/sheets.dart';
 
 /// Six step posting wizard. Product and service share the flow; the fields change with the type.
 class PostWizardScreen extends StatefulWidget {
@@ -44,6 +46,16 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
   bool _hasAccess = true;
   bool _published = false;
   String? _error;
+
+  /// One icon per step, shown above the heading like the sign up steps.
+  static const _stepIcons = [
+    AppIcons.store, // what are you posting
+    AppIcons.pencil, // the basics
+    AppIcons.fileText, // details
+    AppIcons.camera, // photos
+    AppIcons.mapPin, // location and contact
+    AppIcons.checkCheck, // review and publish
+  ];
 
   static const _titles = [
     ('What are you posting?', 'Pick one. You can switch before you publish.'),
@@ -86,7 +98,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
       if (!mounted) return;
       setState(() => _checking = false);
       if (saved != null && !saved.isBlank) {
-        final resume = await showModalBottomSheet<bool>(
+        final resume = await showAppSheet<bool>(
           context: context,
           isDismissible: false,
           enableDrag: false,
@@ -137,7 +149,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
       return;
     }
     if (i == 3 && !_stepReady()) {
-      setState(() => _error = _c.uploading ? 'Wait for the photos to finish uploading.' : _c.hasFailed ? 'Retry or remove the photos that failed.' : 'Add at least one photo.');
+      setState(() => _error = _c.uploading ? 'Wait for the photos to finish uploading.' : _c.hasFailed ? 'Try again or remove the photos that failed.' : 'Add at least one photo.');
       Haptic.error();
       return;
     }
@@ -181,7 +193,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    if (_checking) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_checking) return const AppScaffold(body: Center(child: CircularProgressIndicator()));
     if (!_hasAccess) {
       return AppScaffold(
         appBar: AppBar(leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.pop(context), icon: AppIcon(AppIcons.arrowLeft, color: p.ink))),
@@ -202,6 +214,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
         if (!didPop && !_c.busy) _c.goBack();
       },
       child: AppScaffold(
+        showBanner: false,
         body: SafeArea(
           child: Column(children: [
             ContentWidth(
@@ -223,6 +236,7 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
                 Text('${_c.index + 1}/${PostController.stepCount}', style: context.text.labelMedium?.copyWith(color: p.muted)),
               ]),
             ),
+            const NetworkBanner(),
             Expanded(
               // Centred between the progress bar and the buttons, like the sign in and sign up screens.
               // Taller steps (photos, details) fill the space and scroll.
@@ -238,8 +252,10 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
                       key: ValueKey(_c.index),
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: Space.xl),
-                        ScreenHeading(title, subtitle: subtitle),
+                        const SizedBox(height: Space.lg),
+                        AuthIcon(_stepIcons[_c.index]),
+                        const SizedBox(height: Space.lg),
+                        ScreenHeading(title, subtitle: subtitle, centered: true),
                         const SizedBox(height: Space.xl),
                         _body(),
                         if (_error != null) ...[const SizedBox(height: Space.lg), InlineNotice(_error!)],
@@ -357,6 +373,7 @@ class _BasicsStepState extends State<_BasicsStep> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AppTextField(
           label: 'Title',
+          icon: AppIcons.pencil,
           initialValue: c.draft.title,
           maxLength: 120,
           textCapitalization: TextCapitalization.sentences,
@@ -523,6 +540,7 @@ class _DetailsStepState extends State<_DetailsStep> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AppTextField(
           label: 'Description',
+          icon: AppIcons.fileText,
           initialValue: c.draft.description,
           minLines: 4,
           maxLines: 8,
@@ -571,6 +589,7 @@ class _DetailsStepState extends State<_DetailsStep> {
         if (c.isService)
           AppTextField(
             label: 'Availability',
+            icon: AppIcons.clock,
             initialValue: c.draft.availability,
             maxLength: 120,
             helper: 'For example: weekdays after 4pm, weekends all day.',
@@ -584,6 +603,7 @@ class _DetailsStepState extends State<_DetailsStep> {
         else
           AppTextField(
             label: 'Quantity available',
+            icon: AppIcons.box,
             initialValue: c.draft.quantity,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
@@ -735,10 +755,10 @@ class _PhotoTile extends StatelessWidget {
         if (slot.state == PhotoState.failed)
           Semantics(
             button: true,
-            label: 'Upload failed. Tap to retry.',
+            label: 'Upload failed. Tap to try again.',
             child: GestureDetector(
               onTap: () => c.retry(slot),
-              child: Container(decoration: BoxDecoration(color: p.ink.withOpacity(0.7), borderRadius: Radii.rMd), alignment: Alignment.center, child: Column(mainAxisSize: MainAxisSize.min, children: [AppIcon(AppIcons.refresh, color: Colors.white), const SizedBox(height: 4), Text('Retry', style: context.text.labelMedium?.copyWith(color: Colors.white))])),
+              child: Container(decoration: BoxDecoration(color: p.ink.withOpacity(0.7), borderRadius: Radii.rMd), alignment: Alignment.center, child: Column(mainAxisSize: MainAxisSize.min, children: [AppIcon(AppIcons.refresh, color: Colors.white), const SizedBox(height: 4), Text('Try again', style: context.text.labelMedium?.copyWith(color: Colors.white))])),
             ),
           ),
         if (cover)
@@ -851,6 +871,16 @@ class _ReviewStep extends StatelessWidget {
   const _ReviewStep({required this.c});
   final PostController c;
 
+  static String _rowIcon(String label) => switch (label) {
+        'Type' => AppIcons.store,
+        'Category' => AppIcons.grid,
+        'Pricing' || 'Price' => AppIcons.tag,
+        'Condition' => AppIcons.shieldCheck,
+        'Quantity' => AppIcons.box,
+        'Photos' => AppIcons.camera,
+        _ => AppIcons.mapPin,
+      };
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -879,7 +909,14 @@ class _ReviewStep extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: Space.sm),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(width: 108, child: Text(r.$1, style: context.text.bodyMedium?.copyWith(color: p.muted))),
+                SizedBox(
+                  width: 132,
+                  child: Row(children: [
+                    AppIcon(_rowIcon(r.$1), size: 18, color: p.muted),
+                    const SizedBox(width: Space.sm),
+                    Expanded(child: Text(r.$1, style: context.text.bodyMedium?.copyWith(color: p.muted))),
+                  ]),
+                ),
                 Expanded(child: Text(r.$2, style: context.text.titleMedium)),
               ]),
             ),

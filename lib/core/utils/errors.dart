@@ -18,14 +18,14 @@ const _functionErrors = <String, String>{
   'code_expired': 'That code has expired. Request a new one.',
   'too_many_attempts': 'Too many wrong codes. Request a new code to continue.',
   'rate_limited': 'Too many requests. Wait a little while and try again.',
-  'cooldown': 'Please wait a minute before requesting another code.',
+  'cooldown': 'Wait a minute before requesting another code.',
   'username_taken': 'That username is taken. Try another.',
   'weak_password': 'Choose a stronger password.',
   'invalid_proof': 'Your email verification expired. Verify your email again.',
   'content_not_allowed': 'Some text contains language that is not allowed. Edit it and try again.',
   'invalid_request': 'Some details are missing or not valid. Check them and try again.',
   'charge_failed': 'We could not start the payment. Check the number and try again.',
-  'unauthorized': 'Please sign in again to continue.',
+  'unauthorized': 'Sign in again to continue.',
 };
 
 /// Maps any thrown object to a short message that is safe to show to people.
@@ -70,8 +70,9 @@ String friendlyMessage(Object error) {
     if (m.contains('deal_requires_chat')) return 'You both need to message each other in the chat before you can mark this as sold to them.';
     if (m.contains('listing_not_active')) return 'This listing is not on sale right now.';
     if (m.contains('deal_not_found')) return 'This sale is no longer waiting for a decision.';
+    if (m.contains('self_action')) return 'You cannot do that to yourself.';
     if (m.contains('review_requires_deal')) return 'You can review a seller after they mark a listing as sold to you and you confirm it.';
-    if (m.contains('already_reviewed')) return 'You already reviewed this purchase.';
+    if (m.contains('already_reviewed')) return 'You already reviewed this seller.';
     if (m.contains('review_pair_limit')) return 'You have reached the limit of reviews for this seller.';
     if (m.contains('duplicate_listing')) return 'You already have a live listing with this title and price.';
     if (m.contains('plan_required')) return 'Renew your plan to put this listing back on sale.';
@@ -94,7 +95,7 @@ String friendlyMessage(Object error) {
   return 'Something went wrong. Try again in a moment.';
 }
 
-const _offline = 'No connection. Check your internet and try again.';
+const _offline = 'You are offline. Check your connection and try again.';
 
 /// Prints the real error to the console in debug runs, so the friendly message
 /// never hides the cause.

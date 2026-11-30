@@ -6,6 +6,7 @@ import '../../../core/ui/buttons.dart';
 import 'login_screen.dart';
 import 'registration/registration_controller.dart';
 import 'registration/registration_screen.dart';
+import '../../../core/ui/sheets.dart';
 
 /// Pops an auth screen once a session exists (for example after Google sign in
 /// returns through the deep link). The root gate then shows the right screen.
@@ -33,7 +34,7 @@ mixin PopOnSignIn<T extends StatefulWidget> on State<T> {
 /// true when the person is signed in afterwards.
 Future<bool> requireAuth(BuildContext context, {String reason = 'Sign in to continue.'}) async {
   if (session.signedIn) return true;
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (sheetContext) => SafeArea(

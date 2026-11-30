@@ -39,7 +39,7 @@ String lastSeenLabel(DateTime t, DateTime now) {
   return 'last seen $date at $time';
 }
 
-/// Online status and last seen, like WhatsApp: while the app is open you ping every 45 seconds, and the
+/// Online status and last seen, like WhatsApp: while the app is open you ping every 90 seconds, and the
 /// people you chat with see "online". When the app closes you are marked offline with the time.
 /// If you switch the setting off you stop sharing and stop seeing other people's status.
 class PresenceService with WidgetsBindingObserver {
@@ -49,10 +49,16 @@ class PresenceService with WidgetsBindingObserver {
   final SessionController _session;
   final NetworkStatus _net;
 
-  static const beatEvery = Duration(seconds: 45);
+  static const beatEvery = Duration(seconds: 90);
 
   /// Someone counts as online only if their last ping is this fresh (a phone that lost power never says goodbye).
-  static const staleAfter = Duration(seconds: 100);
+  static const staleAfter = Duration(seconds: 200);
+
+  /// My own "show online status and last seen" setting, kept live. The Settings switch and the chat
+  /// screens listen to it, so a change here, on another device or on the server shows up everywhere at once.
+  final ValueNotifier<bool> sharingNow = ValueNotifier<bool>(true);
+  RealtimeChannel? _ownChannel;
+  String? _ownUser;
 
   Timer? _timer;
   bool _foreground = true;
@@ -69,9 +75,68 @@ class PresenceService with WidgetsBindingObserver {
     _sync();
   }
 
+  int _watchers = 0;
+
+  /// Screens that show the switch (Settings, an open chat) call this when they appear and the returned
+  /// function when they go away. The live channel to my own row only exists while at least one is open,
+  /// so a phone with none open costs the server nothing (every ping would otherwise be sent back to it).
+  VoidCallback watchSharing() {
+    _watchers++;
+    _watchOwn();
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      _watchers--;
+      if (_watchers <= 0) {
+        _watchers = 0;
+        _unwatchOwn();
+      }
+    };
+  }
+
+  void _watchOwn() {
+    final uid = _client.auth.currentUser?.id;
+    if (_watchers == 0) return;
+    if (!_session.signedIn || uid == null) {
+      _unwatchOwn();
+      sharingNow.value = true;
+      return;
+    }
+    if (uid != _ownUser) {
+      _unwatchOwn();
+      _ownUser = uid;
+      _ownChannel = _client
+          .channel('presence-own:$uid:${DateTime.now().microsecondsSinceEpoch}')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'user_presence',
+            filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'user_id', value: uid),
+            callback: (payload) {
+              final share = payload.newRecord['share'];
+              if (share is bool) sharingNow.value = share;
+            },
+          )
+          .subscribe();
+    }
+    // Catch up on anything missed (first start, back from the background, connection returned).
+    sharing().then((v) {
+      if (_ownUser == uid) sharingNow.value = v;
+    });
+  }
+
+  void _unwatchOwn() {
+    final ch = _ownChannel;
+    _ownChannel = null;
+    _ownUser = null;
+    if (ch != null) _client.removeChannel(ch);
+  }
+
   void _sync() {
     _timer?.cancel();
     _timer = null;
+    _watchOwn();
     if (!_session.signedIn || !_foreground) return;
     _beat(true);
     _timer = Timer.periodic(beatEvery, (_) => _beat(true));
@@ -152,7 +217,14 @@ class PresenceService with WidgetsBindingObserver {
   }
 
   Future<void> setSharing(bool value) async {
-    await _client.rpc('set_presence_sharing', params: {'p_share': value});
+    final before = sharingNow.value;
+    sharingNow.value = value;
+    try {
+      await _client.rpc('set_presence_sharing', params: {'p_share': value});
+    } catch (_) {
+      sharingNow.value = before;
+      rethrow;
+    }
     if (value) {
       try {
         await _beat(true);
@@ -161,6 +233,7 @@ class PresenceService with WidgetsBindingObserver {
   }
 
   void dispose() {
+    _unwatchOwn();
     _timer?.cancel();
     _reconnect?.cancel();
     _session.removeListener(_sync);

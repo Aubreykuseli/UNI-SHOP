@@ -27,6 +27,7 @@ import '../../auth/presentation/registration/pickers.dart';
 import '../../auth/presentation/registration/registration_controller.dart';
 import '../../auth/presentation/registration/verification_panel.dart';
 import '../../auth/presentation/registration/wizard_steps.dart';
+import '../../../core/ui/sheets.dart';
 
 /// Edit your own profile and privacy settings.
 class EditProfileScreen extends StatefulWidget {
@@ -48,6 +49,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
   late String _bio = _profile.bio ?? '';
   late String _username = _profile.username ?? '';
   late String _phone = _profile.phone ?? '';
+  late Gender? _gender = _profile.gender;
+  late DateTime? _dob = _profile.dateOfBirth;
   late final String _origEmail = _client.auth.currentUser?.email ?? '';
   late String _email = _origEmail;
   String _password = '';
@@ -111,7 +114,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
   void _flag(String k, bool f) => setState(() => f ? _flags.add(k) : _flags.remove(k));
 
   Future<void> _pick({required bool cover}) async {
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showAppSheet<ImageSource>(
       context: context,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -143,7 +146,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
     }
     if (firstBad != null) {
       _tabs.animateTo(firstBad);
-      setState(() => _error = 'Please fix the highlighted fields in the ${_tabNames[firstBad!]} tab.');
+      setState(() => _error = 'Fix the highlighted fields in the ${_tabNames[firstBad!]} tab.');
       Haptic.error();
       return;
     }
@@ -162,6 +165,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
         'full_name': _name.trim(),
         'username': username,
         'phone': Validators.normalizePhone(_phone) ?? _phone,
+        'gender': _gender!.wire,
+        'date_of_birth': dateOnly(_dob!),
         'college_id': _college!.id,
         'campus_id': _campus!.id,
         'bio': _bio.trim().isEmpty ? null : _bio.trim(),
@@ -192,6 +197,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
       showAppSnack(context, verifyFailed ? 'Profile updated, but your verification photos could not be uploaded. Try again from your profile.' : emailChanged ? 'Profile updated. Check $newEmail to confirm your new email.' : 'Profile updated.');
     } catch (e, st) {
       Haptic.error();
+      // The text fields may already be saved even though a photo or the email step failed. Reload so the
+      // screens show what the server really has instead of the old copy.
+      session.refreshProfileQuietly();
       if (mounted) setState(() => _error = friendlyMessage(e));
       reportError(e, st, where: 'edit_profile');
     } finally {
@@ -340,6 +348,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
             onChanged: (v) => setState(() => _name = v),
           ),
           const SizedBox(height: Space.lg),
+          GenderField(value: _gender, onSelected: (g) => setState(() => _gender = g)),
+          const SizedBox(height: Space.lg),
+          BirthDateField(value: _dob, onSelected: (d) => setState(() => _dob = d)),
+          const SizedBox(height: Space.lg),
           AppTextField(
             label: 'Username',
             icon: AppIcons.user,
@@ -354,6 +366,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
           const SizedBox(height: Space.lg),
           AppTextField(
             label: 'Bio (optional)',
+            icon: AppIcons.user,
             initialValue: _bio,
             minLines: 3,
             maxLines: 5,
@@ -486,7 +499,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text('Allow recommendations', style: context.text.titleMedium),
-            subtitle: Text('People you have chatted with can recommend you. Turning this off hides the button.', style: context.text.bodySmall),
+            subtitle: Text('Anyone can recommend you. Turning this off hides the button.', style: context.text.bodySmall),
             value: _allowRecs,
             onChanged: (v) {
               Haptic.toggle();

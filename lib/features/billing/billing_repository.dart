@@ -1,3 +1,4 @@
+import '../../core/utils/mobile_network.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class Plan {
@@ -75,6 +76,14 @@ class MobileOperator {
   const MobileOperator(this.refId, this.name);
   final String refId;
   final String name;
+
+  /// Which network this operator is, read from the name PayChangu returns.
+  MobileNetwork? get network {
+    final n = name.toLowerCase();
+    if (n.contains('airtel')) return MobileNetwork.airtel;
+    if (n.contains('tnm') || n.contains('mpamba')) return MobileNetwork.tnm;
+    return null;
+  }
 }
 
 class BillingRepository {

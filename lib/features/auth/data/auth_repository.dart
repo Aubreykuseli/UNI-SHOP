@@ -14,6 +14,8 @@ class RegistrationPayload {
     required this.fullName,
     required this.username,
     required this.phone,
+    required this.gender,
+    required this.dateOfBirth,
     required this.collegeId,
     required this.campusId,
     required this.role,
@@ -27,6 +29,8 @@ class RegistrationPayload {
   final String fullName;
   final String username;
   final String phone;
+  final Gender gender;
+  final DateTime dateOfBirth;
   final String collegeId;
   final String campusId;
   final AppRole role;
@@ -34,6 +38,8 @@ class RegistrationPayload {
   final SellerDetails? seller;
 
   Map<String, dynamic> toJson() => {
+        'gender': gender.wire,
+        'dateOfBirth': dateOnly(dateOfBirth),
         'email': email,
         'proof': proof,
         'password': password,

@@ -6,77 +6,11 @@ import '../../../core/ui/feedback.dart';
 import '../../../core/ui/icons.dart';
 import '../../../core/ui/skeleton.dart';
 import '../../../core/ui/verified_badge.dart';
-import '../../auth/presentation/login_screen.dart';
 import '../../auth/presentation/registration/registration_controller.dart';
 import '../../auth/presentation/registration/registration_screen.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
 import '../../profile/presentation/public_profile_screen.dart';
 import '../data/top_seller.dart';
-
-/// Shown to guests only, under the hero carousel: why UNI-SHOP, plus the two ways in.
-class WelcomeStrip extends StatelessWidget {
-  const WelcomeStrip({super.key});
-
-  static const _points = [
-    (AppIcons.tag, 'Post free', 'Your first 4 listings cost nothing.'),
-    (AppIcons.message, 'Chat', 'Message sellers and buyers in the app.'),
-    (AppIcons.mapPin, 'Meet on campus', 'Hand over where you study.'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.all(Space.lg),
-      decoration: BoxDecoration(borderRadius: Radii.rLg, border: Border.all(color: p.border)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Buy and sell on campus', style: context.text.titleLarge),
-          const SizedBox(height: Space.md),
-          for (final (icon, title, body) in _points)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(padding: const EdgeInsets.only(top: 2), child: AppIcon(icon, size: 20, color: p.link)),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: '$title. ', style: context.text.titleMedium),
-                        TextSpan(text: body, style: context.text.bodyMedium?.copyWith(color: p.muted)),
-                      ]),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: Space.sm),
-          Row(children: [
-            Expanded(
-              child: AppButton(
-                label: 'Create account',
-                compact: true,
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RegistrationScreen(mode: WizardMode.email))),
-              ),
-            ),
-            const SizedBox(width: Space.md),
-            Expanded(
-              child: AppButton(
-                label: 'Sign in',
-                variant: AppButtonVariant.outlined,
-                compact: true,
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LoginScreen())),
-              ),
-            ),
-          ]),
-        ],
-      ),
-    );
-  }
-}
 
 /// Row of trusted sellers: avatar, name, verified badge, rating and live listing count.
 /// Hidden when there are none or the list cannot load.

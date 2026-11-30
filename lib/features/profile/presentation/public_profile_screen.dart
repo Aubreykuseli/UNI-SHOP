@@ -27,6 +27,10 @@ import '../../listings/report_sheet.dart';
 import 'edit_profile_screen.dart';
 import '../../../core/ui/app_scaffold.dart';
 import '../../../core/realtime/topic_bus.dart';
+import '../../../core/ui/net_image.dart';
+import '../../../core/ui/sheets.dart';
+import '../../listings/reviews_section.dart';
+import '../../posting/post_flow.dart';
 
 enum _Tab { listings, reviews, recommendations }
 
@@ -217,6 +221,18 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     }
   }
 
+  Future<void> _writeReview() async {
+    if (!await requireAuth(context, reason: 'Create an account to review sellers.')) return;
+    if (!mounted) return;
+    final p = _p!;
+    final saved = await showReviewSheet(context, sellerId: p.id, sellerName: p.name);
+    if (!saved || !mounted) return;
+    _reviews.clear();
+    _reviewsLoaded = false;
+    await _load();
+    if (_tab == _Tab.reviews) await _selectTab(_Tab.reviews);
+  }
+
   Future<void> _whatsapp() async {
     final c = await _fetchContact();
     if (c == null || !mounted) return;
@@ -233,9 +249,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   Future<void> _showContact() async {
     final c = await _fetchContact();
     if (c == null || !mounted) return;
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       context: context,
-      showDragHandle: true,
       builder: (ctx) {
         final p = ctx.palette;
         Widget row(String icon, String label, String value, {VoidCallback? onTap, String? action}) => ListTile(
@@ -320,7 +335,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           : _error
               ? StateMessage.loadFailed(what: 'this profile', onRetry: _load)
               : profile == null
-                  ? const StateMessage(icon: AppIcons.user, title: 'Profile not available', message: 'This person may have left UNI-SHOP or not finished setting up.')
+                  ? StateMessage(icon: AppIcons.user, title: 'Profile not available', message: 'This person may have left UNI-SHOP or not finished setting up.', actionLabel: 'Go back', onAction: () => Navigator.of(context).pop())
                   : RefreshIndicator(
                       onRefresh: () async {
                         Haptic.tap();
@@ -365,12 +380,21 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           ListingSlivers(
             feed: _feed,
             emptyTitle: 'No active listings',
-            emptyMessage: profile.isMe ? 'Post something from the Post tab.' : 'This person has nothing for sale right now.',
+            emptyMessage: profile.isMe ? 'Post your first product or service and it shows up here.' : 'This person has nothing for sale right now. You can message them to ask.',
+            emptyActionLabel: profile.isMe ? 'Post a listing' : (profile.isSeller ? 'Message ${profile.name.split(' ').first}' : null),
+            onEmptyAction: profile.isMe
+                ? () async {
+                    if (await startPosting(context)) {
+                      _feed.refresh();
+                      _load(silent: true);
+                    }
+                  }
+                : _message,
           ),
         ];
       case _Tab.reviews:
         if (!_reviewsLoaded) return [const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(Space.xl), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6))))];
-        if (_reviews.isEmpty) return [const SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.star, title: 'No reviews yet', message: 'Reviews from people who chatted with this seller show up here.'))];
+        if (_reviews.isEmpty) return [SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.star, title: 'No reviews yet', message: profile.isMe ? 'Reviews from buyers show up here.' : 'Reviews of this seller show up here.', actionLabel: profile.isMe ? null : 'Write a review', onAction: profile.isMe ? null : _writeReview))];
         return [
           SliverToBoxAdapter(
             child: Padding(
@@ -413,7 +437,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
         ];
       case _Tab.recommendations:
         if (!_recsLoaded) return [const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(Space.xl), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6))))];
-        if (_recs.isEmpty) return [const SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.heart, title: 'No recommendations yet', message: 'People who have chatted with this person can recommend them.'))];
+        if (_recs.isEmpty) return [SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.heart, title: 'No recommendations yet', message: profile.isMe ? 'When people recommend you, they show up here.' : 'Anyone can recommend this person.', actionLabel: (!profile.isMe && profile.allowRecommendations && !profile.iRecommend) ? 'Recommend ${profile.name.split(' ').first}' : null, onAction: _toggleRecommend))];
         return [
           SliverList.builder(
             itemCount: _recs.length,
@@ -459,13 +483,22 @@ class _Header extends StatelessWidget {
     final p = context.palette;
     final repo = locator<ProfileRepository>();
     final cover = repo.avatarUrl(profile.coverPath);
+    final showRecommend = profile.allowRecommendations || profile.iRecommend;
+    Widget recommendButton({bool compact = false}) => AppButton(
+          label: profile.iRecommend ? 'Recommended' : 'Recommend',
+          variant: profile.iRecommend ? AppButtonVariant.outlined : AppButtonVariant.primary,
+          compact: compact,
+          loading: busy,
+          leading: AppIcon(AppIcons.heart, size: 18, color: profile.iRecommend ? p.ink : p.onAccent, filled: profile.iRecommend),
+          onPressed: onRecommend,
+        );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Stack(clipBehavior: Clip.none, children: [
         AspectRatio(
           aspectRatio: 2.6,
           child: cover == null
               ? Container(color: p.surfaceAlt)
-              : CachedNetworkImage(imageUrl: cover, fit: BoxFit.cover, placeholder: (_, __) => Container(color: p.surfaceAlt), errorWidget: (_, __, ___) => Container(color: p.surfaceAlt)),
+              : NetImage(imageUrl: cover, fit: BoxFit.cover, placeholder: (_, __) => Container(color: p.surfaceAlt), errorWidget: (_, __, ___) => Container(color: p.surfaceAlt)),
         ),
         Positioned(
           left: Space.lg,
@@ -494,53 +527,127 @@ class _Header extends StatelessWidget {
             AppButton(label: 'Edit profile', variant: AppButtonVariant.outlined, onPressed: onEdit)
           else ...[
             if (profile.isSeller) ...[
-              Row(children: [
+              // One clear main action, then a row of equal quick actions underneath.
+              AppButton(
+                label: 'Message',
+                loading: busyMessage,
+                leading: AppIcon(AppIcons.message, size: 18, color: p.onAccent),
+                onPressed: onMessage,
+              ),
+              const SizedBox(height: Space.sm),
+              Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Expanded(
-                  child: AppButton(
-                    label: 'Message',
-                    loading: busyMessage,
-                    leading: AppIcon(AppIcons.message, size: 18, color: p.onAccent),
-                    onPressed: onMessage,
+                  child: _ActionTile(
+                    icon: AppIcons.whatsapp,
+                    label: 'WhatsApp',
+                    semanticLabel: 'Chat on WhatsApp',
+                    loading: false,
+                    onPressed: busyContact ? null : onWhatsapp,
                   ),
                 ),
                 const SizedBox(width: Space.sm),
                 Expanded(
-                  child: AppButton(
-                    label: 'WhatsApp',
-                    variant: AppButtonVariant.outlined,
-                    leading: AppIcon(AppIcons.whatsapp, size: 18, color: p.ink),
-                    onPressed: busyContact ? null : onWhatsapp,
+                  child: _ActionTile(
+                    icon: AppIcons.phone,
+                    label: 'Contact',
+                    semanticLabel: 'Contact details',
+                    loading: busyContact,
+                    onPressed: onContact,
                   ),
                 ),
+                if (showRecommend) ...[
+                  const SizedBox(width: Space.sm),
+                  Expanded(
+                    child: _ActionTile(
+                      icon: AppIcons.heart,
+                      label: profile.iRecommend ? 'Recommended' : 'Recommend',
+                      semanticLabel: profile.iRecommend ? 'Recommended, tap to remove' : 'Recommend this seller',
+                      loading: busy,
+                      selected: profile.iRecommend,
+                      onPressed: onRecommend,
+                    ),
+                  ),
+                ],
               ]),
-              const SizedBox(height: Space.sm),
-              AppButton(
-                label: 'Contact details',
-                variant: AppButtonVariant.outlined,
-                loading: busyContact,
-                leading: AppIcon(AppIcons.phone, size: 18, color: p.ink),
-                onPressed: onContact,
-              ),
-              const SizedBox(height: Space.sm),
-            ],
-            if (profile.canRecommend || profile.iRecommend)
-              AppButton(
-                label: profile.iRecommend ? 'Recommended. Tap to undo' : 'Recommend',
-                variant: profile.iRecommend ? AppButtonVariant.outlined : AppButtonVariant.primary,
-                loading: busy,
-                leading: AppIcon(AppIcons.heart, size: 18, color: profile.iRecommend ? p.ink : p.onAccent, filled: profile.iRecommend),
-                onPressed: onRecommend,
-              )
+              if (!showRecommend) ...[const SizedBox(height: Space.sm), Text('This person has turned recommendations off.', style: context.text.bodySmall)],
+            ] else if (showRecommend)
+              recommendButton()
             else
-              Text(
-                profile.allowRecommendations ? 'Chat with this person first, then you can recommend them.' : 'This person has turned recommendations off.',
-                style: context.text.bodySmall,
-              ),
+              Text('This person has turned recommendations off.', style: context.text.bodySmall),
           ],
         ]),
       ),
       const SizedBox(height: Space.lg),
     ]);
+  }
+}
+
+/// Equal-width quick action: icon over a one line label. Keeps the row tidy on narrow phones and
+/// large text sizes (the label scales down instead of wrapping or being cut off).
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.loading = false,
+    this.selected = false,
+  });
+
+  final String icon;
+  final String label;
+  final String semanticLabel;
+  final VoidCallback? onPressed;
+  final bool loading;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final enabled = onPressed != null;
+    final fg = !enabled ? p.muted : (selected ? p.primary : p.ink);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: selected,
+      label: loading ? '$semanticLabel, loading' : semanticLabel,
+      excludeSemantics: true,
+      onTap: enabled ? onPressed : null,
+      child: Material(
+        color: selected ? p.surfaceAlt : Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: Radii.rMd, side: BorderSide(color: selected ? p.primary : p.border, width: selected ? 1.5 : 1)),
+        child: InkWell(
+          borderRadius: Radii.rMd,
+          onTap: !enabled
+              ? null
+              : () {
+                  if (loading) return;
+                  Haptic.tap();
+                  onPressed!();
+                },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 68),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.sm),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                SizedBox(
+                  height: 24,
+                  width: 24,
+                  child: loading
+                      ? Padding(padding: const EdgeInsets.all(2), child: CircularProgressIndicator(strokeWidth: 2.4, color: fg))
+                      : AppIcon(icon, size: 24, color: fg, filled: selected),
+                ),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, maxLines: 1, style: context.text.labelMedium?.copyWith(color: fg, fontWeight: FontWeight.w700)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

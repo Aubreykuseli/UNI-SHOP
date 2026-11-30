@@ -45,8 +45,15 @@ Deno.serve(async (req) => {
     if (!n?.user_id || payload?.type !== "INSERT") return json({ ok: true });
 
     const db = admin();
-    const { data: pref } = await db.from("notification_preferences").select("push_enabled").eq("user_id", n.user_id).maybeSingle();
+    // Read the settings now, not when the alert was created: the person may have switched something off since.
+    const { data: pref } = await db.from("notification_preferences").select("push_enabled, messages, billing, verification").eq("user_id", n.user_id).maybeSingle();
     if (pref && pref.push_enabled === false) return json({ ok: true, skipped: "push_disabled" });
+    const off = pref && (
+      (n.type === "message" && pref.messages === false) ||
+      ((n.type === "billing" || n.type === "reminder") && pref.billing === false) ||
+      (n.type === "verification" && pref.verification === false)
+    );
+    if (off) return json({ ok: true, skipped: "type_disabled" });
 
     const { data: tokens } = await db.from("device_tokens").select("token").eq("user_id", n.user_id);
     if (!tokens?.length) return json({ ok: true, sent: 0 });

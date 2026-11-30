@@ -13,6 +13,7 @@ import '../../core/ui/state_message.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/ui/app_scaffold.dart';
+import '../../core/ui/sheets.dart';
 
 class _Strike {
   const _Strike({required this.id, required this.level, required this.reason, required this.issuedAt, required this.appealStatus});
@@ -94,7 +95,7 @@ class _AccountStandingScreenState extends State<AccountStandingScreen> {
   bool get _suspended => _suspendedUntil != null && _suspendedUntil!.isAfter(DateTime.now());
 
   Future<void> _appeal(_Strike s) async {
-    final sent = await showModalBottomSheet<bool>(
+    final sent = await showAppSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _AppealForm(strike: s),

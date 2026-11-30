@@ -12,6 +12,7 @@ import '../../auth/presentation/registration/user_avatar.dart';
 import '../../listings/listing_detail_screen.dart';
 import '../data/listings_repository.dart';
 import '../../../core/ui/listing_placeholder.dart';
+import '../../../core/ui/net_image.dart';
 
 /// Product and service card. Every card has the same height for a given width: a square photo plus a
 /// text area of exact size (title always reserves two lines, price one, details one), so grids and rails
@@ -91,7 +92,7 @@ class ListingCard extends StatelessWidget {
                   child: Stack(fit: StackFit.expand, children: [
                     thumb == null
                         ? const ListingImagePlaceholder()
-                        : CachedNetworkImage(
+                        : NetImage(
                             imageUrl: repo.imageUrl(thumb),
                             fit: BoxFit.cover,
                             fadeInDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 180),

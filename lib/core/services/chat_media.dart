@@ -29,9 +29,11 @@ Future<void> sendChatMedia(
     final duplicate = e.statusCode == '409' || e.message.toLowerCase().contains('already exists') || e.message.toLowerCase().contains('duplicate');
     if (!duplicate) rethrow; // already uploaded by an earlier attempt
   }
-  if (kind == 'image') {
+  // Images and small documents are read back and their size compared, so a cut-off upload is caught before the
+  // message is sent (a big file is not downloaded again just to check it).
+  if (kind == 'image' || bytes.length <= 2 * 1024 * 1024) {
     final signed = await client.storage.from('chat').createSignedUrl(path, 120);
-    await ensureServed(Uri.parse(signed));
+    await ensureServed(Uri.parse(signed), what: kind == 'image' ? 'photo' : 'file', expectedBytes: bytes.length);
   }
   try {
     await client.from('messages').insert({

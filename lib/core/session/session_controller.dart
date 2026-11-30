@@ -96,6 +96,8 @@ class SessionController extends ChangeNotifier {
       a.username == b.username &&
       a.fullName == b.fullName &&
       a.phone == b.phone &&
+      a.gender == b.gender &&
+      a.dateOfBirth == b.dateOfBirth &&
       a.bio == b.bio &&
       a.avatarPath == b.avatarPath &&
       a.coverPath == b.coverPath &&

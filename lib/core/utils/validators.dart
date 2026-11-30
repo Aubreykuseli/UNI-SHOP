@@ -1,8 +1,10 @@
+import 'mobile_network.dart';
+
 abstract final class Validators {
   static final RegExp _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
   static final RegExp _username = RegExp(r'^[a-z0-9_]{3,20}$');
   static final RegExp _name = RegExp(r"^[\p{L}][\p{L} .'\-]{1,59}$", unicode: true);
-  static final RegExp _phone = RegExp(r'^(?:\+265|265|0)?([89]\d{8})$');
+  static final RegExp _nine = RegExp(r'^[89]\d{8}$');
 
   static String? required(String? v, [String label = 'This field']) =>
       (v == null || v.trim().isEmpty) ? '$label is required.' : null;
@@ -24,17 +26,16 @@ abstract final class Validators {
         : 'Use 3 to 20 letters, numbers or underscores.';
   }
 
-  /// Malawian mobile numbers. Accepts 0888123456, 888123456, +265888123456.
+  /// Malawian mobile numbers. Accepts 0888123456, 888123456, 265888123456, +265888123456, +265 0888 123 456.
   static String? phone(String? v) {
     if (v == null || v.trim().isEmpty) return 'Enter your phone number.';
     return normalizePhone(v) == null ? 'Enter a valid Malawian number, for example 0888 123 456.' : null;
   }
 
   static String? normalizePhone(String? v) {
-    if (v == null) return null;
-    final cleaned = v.replaceAll(RegExp(r'[\s\-().]'), '');
-    final m = _phone.firstMatch(cleaned);
-    return m == null ? null : '+265${m.group(1)}';
+    final n = MalawiMobile.nationalDigits(v);
+    if (n == null || !_nine.hasMatch(n)) return null;
+    return '+265$n';
   }
 
   /// No rules and no hint text: the strength meter is the only guidance. An empty field is

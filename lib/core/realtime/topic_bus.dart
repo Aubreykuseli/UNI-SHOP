@@ -27,6 +27,9 @@ enum Topic {
 
   /// Categories, universities, campuses and plan prices.
   catalog,
+
+  /// The signed in person's alert settings (changed here or on another device).
+  alertPrefs,
 }
 
 /// Fans server changes out to the screens that care. Pure Dart, no network, so it can be tested.

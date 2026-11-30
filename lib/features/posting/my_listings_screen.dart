@@ -21,6 +21,8 @@ import 'post_wizard_screen.dart';
 import '../../core/ui/listing_placeholder.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../../core/ui/net_image.dart';
+import '../../core/ui/sheets.dart';
 
 /// A seller's own listings, opened from the dashboard: filter by status, edit, mark sold,
 /// archive or delete. Browsing everyone's listings is the Browse tab.
@@ -97,7 +99,7 @@ class _MyListingsState extends State<MyListingsScreen> {
           final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PostWizardScreen(editing: d)));
           if (saved != true) return;
         case 'delete':
-          final ok = await showModalBottomSheet<bool>(
+          final ok = await showAppSheet<bool>(
             context: context,
             builder: (c) => SafeArea(
               child: Padding(
@@ -153,7 +155,7 @@ class _MyListingsState extends State<MyListingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: Radii.rMd),
         onPressed: _newListing,
         icon: AppIcon(AppIcons.plus, color: p.onAccent),
-        label: Text('New listing', style: context.text.labelLarge?.copyWith(color: p.onAccent)),
+        label: Text('Post a listing', style: context.text.labelLarge?.copyWith(color: p.onAccent)),
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -202,7 +204,7 @@ class _MyListingsState extends State<MyListingsScreen> {
                   FeedStatus.loading => SliverList.builder(itemCount: 4, itemBuilder: (_, __) => const Padding(padding: EdgeInsets.all(Space.lg), child: Skeleton(height: 84))),
                   FeedStatus.error => SliverFillRemaining(hasScrollBody: false, child: StateMessage.loadFailed(what: 'your listings', onRetry: _feed.refresh)),
                   _ => _feed.items.isEmpty
-                      ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.tag, title: 'No listings yet', message: 'Post your first product or service. It takes about two minutes.', actionLabel: 'Create a listing', onAction: _newListing))
+                      ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.tag, title: 'No listings yet', message: 'Post your first product or service. It takes about two minutes.', actionLabel: 'Post a listing', onAction: _newListing))
                       : items.isEmpty
                           ? SliverFillRemaining(hasScrollBody: false, child: StateMessage(icon: AppIcons.search, title: 'Nothing here', message: 'You have no listings with this status.', actionLabel: 'Show all', onAction: () => setState(() => _statusFilter = null)))
                           : SliverList.separated(
@@ -255,7 +257,7 @@ class _Row extends StatelessWidget {
               child: SizedBox(
                 height: 64,
                 width: 64,
-                child: thumb == null ? const ListingImagePlaceholder() : CachedNetworkImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
+                child: thumb == null ? const ListingImagePlaceholder() : NetImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
               ),
             ),
             const SizedBox(width: Space.md),

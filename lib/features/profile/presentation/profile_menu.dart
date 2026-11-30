@@ -21,7 +21,7 @@ import 'sign_out_sheet.dart';
 /// Opens the account dropdown under the avatar in the top bar.
 ///
 /// One flat list, each link lives only here or on the profile and settings screens, never twice:
-///  header (display only), My profile, Saved items, Seller dashboard / Become a seller, Settings, Log out.
+///  header (display only), My profile, Saved items, Seller dashboard / Become a seller, Settings, Sign out.
 Future<void> showProfileMenu(BuildContext context, {required Rect anchor}) {
   final instant = context.reduceMotion;
   return showGeneralDialog<void>(
@@ -108,7 +108,7 @@ class _ProfileMenuPanelState extends State<_ProfileMenuPanel> {
                         ),
                       Divider(height: 1, color: p.border),
                       _Row(icon: AppIcons.settings, label: 'Settings', onTap: () => _open(const SettingsScreen())),
-                      _Row(icon: AppIcons.logOut, label: 'Log out', onTap: () => _go((nav) => confirmSignOut(nav.context))),
+                      _Row(icon: AppIcons.logOut, label: 'Sign out', onTap: () => _go((nav) => confirmSignOut(nav.context))),
                     ]),
                   );
                 },

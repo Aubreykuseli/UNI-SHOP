@@ -76,7 +76,7 @@ void main() {
     final repo = ChatRepository(await setUpTestLocator());
     var retried = false;
     await t.pumpWidget(testApp(Scaffold(body: MessageBubble(message: msg(failed: true), mine: true, tightBelow: false, repo: repo, onRetry: () => retried = true))));
-    expect(find.text('Not sent. Tap to retry'), findsOneWidget);
+    expect(find.text('Not sent. Tap to try again'), findsOneWidget);
     await t.tap(find.text('Hello there'));
     expect(retried, isTrue);
   });

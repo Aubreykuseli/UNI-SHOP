@@ -1,3 +1,4 @@
+import '../../core/ui/network_banner.dart';
 import 'dart:async';
 
 import '../../core/utils/formatters.dart';
@@ -149,6 +150,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final showDropdown = _focus.hasFocus && _typing;
     final count = _filters.activeCount;
     return AppScaffold(
+      showBanner: false,
       floatingActionButton: _showTop
           ? FloatingActionButton.small(
               tooltip: 'Back to top',
@@ -205,6 +207,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ]),
             ]),
           ),
+          const NetworkBanner(),
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
             child: UniversityFilterField(

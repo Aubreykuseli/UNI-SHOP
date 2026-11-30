@@ -1,3 +1,4 @@
+import '../../../../core/ui/network_banner.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/di/service_locator.dart';
@@ -150,6 +151,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         if (!didPop && !_c.isFirst && !_c.busy) _c.goBack();
       },
       child: AppScaffold(
+        showBanner: false,
         body: SafeArea(
           child: Column(
             children: [
@@ -198,6 +200,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   ],
                 ),
               ),
+              const NetworkBanner(),
               Expanded(
                 child: CenteredScroll(
                   child: ContentWidth(

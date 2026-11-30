@@ -32,6 +32,7 @@ import 'reviews_section.dart';
 import '../../core/services/recently_viewed.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../../core/navigation/app_navigator.dart';
 
 class ListingDetailScreen extends StatefulWidget {
   const ListingDetailScreen({super.key, required this.listingId});
@@ -203,7 +204,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           : _error
               ? StateMessage.loadFailed(what: 'this listing', onRetry: _load)
               : d == null
-                  ? const StateMessage(icon: AppIcons.alert, title: 'Listing not available', message: 'It may have been sold, removed, or the seller is not active right now.')
+                  ? StateMessage(icon: AppIcons.alert, title: 'Listing not available', message: 'It may have been sold, removed, or the seller is not active right now.', actionLabel: 'Browse listings', onAction: () => AppNavigator.goToTab(AppNavigator.tabBrowse))
                   : SafeArea(
                       child: Column(children: [
                         Expanded(

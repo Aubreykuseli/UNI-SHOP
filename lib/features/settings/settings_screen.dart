@@ -123,41 +123,41 @@ class _PresenceTile extends StatefulWidget {
 
 class _PresenceTileState extends State<_PresenceTile> {
   final _presence = locator<PresenceService>();
-  bool _on = true;
   bool _saving = false;
+  VoidCallback? _release;
 
   @override
   void initState() {
     super.initState();
-    _loadCurrent();
+    _release = _presence.watchSharing();
+    // The switch shows the live setting, so it follows changes made on another device.
+    _presence.sharingNow.addListener(_onLive);
+    session.addListener(_onLive);
   }
 
-  /// Reads the saved value in the background. The switch works straight away, it never waits for this.
-  Future<void> _loadCurrent() async {
-    if (!session.signedIn) return;
-    final v = await _presence.sharing();
-    if (mounted && !_saving) setState(() => _on = v);
+  @override
+  void dispose() {
+    _release?.call();
+    _presence.sharingNow.removeListener(_onLive);
+    session.removeListener(_onLive);
+    super.dispose();
+  }
+
+  void _onLive() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _change(bool v) async {
     if (!session.signedIn) {
-      final ok = await requireAuth(context, reason: 'Sign in to change your privacy settings.');
-      if (!ok || !mounted) return;
-      await _loadCurrent();
+      await requireAuth(context, reason: 'Sign in to change your privacy settings.');
       return;
     }
     Haptic.toggle();
-    setState(() {
-      _on = v;
-      _saving = true;
-    });
+    setState(() => _saving = true);
     try {
       await _presence.setSharing(v);
     } catch (e) {
-      if (mounted) {
-        setState(() => _on = !v);
-        showAppSnack(context, friendlyMessage(e), isError: true);
-      }
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -171,7 +171,7 @@ class _PresenceTileState extends State<_PresenceTile> {
       secondary: AppIcon(AppIcons.eye, color: p.ink),
       title: Text('Online status and last seen', style: context.text.titleMedium),
       subtitle: Text('People you chat with see when you are online. If you turn this off, you will not see theirs either.', style: context.text.bodySmall),
-      value: _on,
+      value: _presence.sharingNow.value,
       onChanged: _saving ? null : _change,
     );
   }

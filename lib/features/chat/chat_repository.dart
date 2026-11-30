@@ -184,6 +184,7 @@ class ChatRepository {
   static const pageSize = 30;
   String get myId => _client.auth.currentUser!.id;
   final Map<String, String> _signed = {};
+  final Map<String, DateTime> _signedUntil = {};
 
   Future<List<Conversation>> conversations({DateTime? after}) async {
     final rows = await _client.rpc('my_conversations', params: {
@@ -322,11 +323,14 @@ class ChatRepository {
   Future<void> markAllDelivered() => _client.rpc('mark_all_delivered');
 
   Future<String?> signedUrl(String path) async {
+    // A signed address stops working after an hour. It used to be kept for the whole session, so after an
+    // hour every chat photo that was not already on disk failed to load and showed an empty box.
     final cached = _signed[path];
-    if (cached != null) return cached;
+    if (cached != null && DateTime.now().isBefore(_signedUntil[path] ?? DateTime(0))) return cached;
     try {
       final url = await _client.storage.from('chat').createSignedUrl(path, 3600);
       _signed[path] = url;
+      _signedUntil[path] = DateTime.now().add(const Duration(minutes: 50));
       return url;
     } catch (_) {
       return null;
@@ -335,6 +339,12 @@ class ChatRepository {
 
   Future<void> markRead(String conversationId) =>
       _client.rpc('mark_messages', params: {'p_conv': conversationId, 'p_kind': 'read'});
+
+  /// True when either person has blocked the other. Messages cannot be sent then, in either direction.
+  Future<bool> chatBlocked(String conversationId) async {
+    final r = await _client.rpc('chat_is_blocked', params: {'p_conv': conversationId});
+    return r == true;
+  }
 
   Future<void> block(String userId) => _client.from('user_blocks').upsert({'blocker_id': myId, 'blocked_id': userId});
 

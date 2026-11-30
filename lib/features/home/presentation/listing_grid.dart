@@ -51,6 +51,8 @@ class ListingSlivers extends StatelessWidget {
     this.emptyTitle = 'No listings yet',
     this.emptyMessage = 'Products and services posted by students will show up here.',
     this.emptyIcon = AppIcons.search,
+    this.emptyActionLabel,
+    this.onEmptyAction,
     this.suggestionsFor,
   });
 
@@ -60,6 +62,10 @@ class ListingSlivers extends StatelessWidget {
   final String emptyTitle;
   final String emptyMessage;
   final String emptyIcon;
+
+  /// The button under the "nothing here yet" message (not shown while searching, where "Clear filters" is used).
+  final String? emptyActionLabel;
+  final VoidCallback? onEmptyAction;
 
   /// When a search finds nothing, shown under the message so the person has somewhere to go next.
   final Widget? suggestionsFor;
@@ -103,8 +109,8 @@ class ListingSlivers extends StatelessWidget {
               icon: searching ? AppIcons.search : emptyIcon,
               title: searching ? 'No matches' : emptyTitle,
               message: searching ? 'Try different words or loosen your filters.' : emptyMessage,
-              actionLabel: searching && onClearFilters != null ? 'Clear filters' : null,
-              onAction: onClearFilters,
+              actionLabel: searching ? (onClearFilters != null ? 'Clear filters' : null) : (onEmptyAction != null ? emptyActionLabel : null),
+              onAction: searching ? onClearFilters : onEmptyAction,
             ),
           );
         }

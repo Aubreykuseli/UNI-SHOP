@@ -19,6 +19,7 @@ import '../data/listings_repository.dart';
 import '../data/top_seller.dart';
 import 'top_bar_actions.dart';
 import '../../../core/realtime/topic_bus.dart';
+import '../../posting/post_flow.dart';
 
 /// The Sellers tab: everyone selling on UNI-SHOP, searchable and sortable. Open to guests.
 class SellersScreen extends StatefulWidget {
@@ -233,6 +234,15 @@ class _SellersScreenState extends State<SellersScreen> {
                 icon: AppIcons.users,
                 title: _query.isEmpty ? 'No sellers yet' : 'No sellers found',
                 message: _query.isEmpty ? 'Sellers show up here as soon as they set up their shop.' : 'Check the spelling or try a different name.',
+                actionLabel: _query.isEmpty ? (canPostListings ? 'Post a listing' : 'Become a seller') : 'Clear search',
+                onAction: _query.isEmpty
+                    ? () => startPosting(context)
+                    : () {
+                        _search.clear();
+                        _query = '';
+                        setState(() {});
+                        _load();
+                      },
               ),
             )
           : ListView.separated(

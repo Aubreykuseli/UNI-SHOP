@@ -9,6 +9,7 @@ import '../../../core/ui/layout.dart';
 import '../../auth/data/models.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
 import 'verification_screen.dart';
+import 'blocked_users_screen.dart';
 import 'edit_profile_screen.dart';
 import 'public_profile_screen.dart';
 import '../../analytics/analytics_screen.dart';
@@ -74,6 +75,8 @@ class ProfileTab extends StatelessWidget {
                   _Tile(icon: AppIcons.pencil, label: 'Edit profile', onTap: () => _push(context, const EditProfileScreen())),
                   const Divider(),
                   _Tile(icon: AppIcons.eye, label: 'View public profile', onTap: () => _push(context, PublicProfileScreen(userId: profile.id))),
+                  const Divider(),
+                  _Tile(icon: AppIcons.x, label: 'Blocked users', onTap: () => _push(context, const BlockedUsersScreen())),
                   if (profile.isSeller) ...[
                     const _Section('Selling'),
                     _Tile(icon: AppIcons.chart, label: 'Seller analytics', onTap: () => _push(context, const AnalyticsScreen())),

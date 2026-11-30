@@ -10,11 +10,12 @@ import '../../core/utils/errors.dart';
 import '../auth/presentation/registration/user_avatar.dart';
 import '../home/data/listings_repository.dart';
 import 'deals_repository.dart';
+import '../../core/ui/sheets.dart';
 
 /// "Who bought it?": the seller picks a chat partner, who is then asked to confirm.
 /// Returns true when the listing was marked sold.
 Future<bool> showSoldToSheet(BuildContext context, Listing listing) async {
-  final done = await showModalBottomSheet<bool>(
+  final done = await showAppSheet<bool>(
     context: context,
     isScrollControlled: true,
     builder: (_) => _SoldToSheet(listing: listing),
@@ -93,8 +94,8 @@ class _SoldToSheetState extends State<_SoldToSheet> {
                 }
                 if (snap.hasError) {
                   return Row(children: [
-                    Expanded(child: Text('Could not load the people who chatted with you.', style: context.text.bodyMedium)),
-                    TextButton(onPressed: () => setState(() => _partners = _deals.chatPartners(widget.listing.id)), child: const Text('Retry')),
+                    Expanded(child: Text('We could not load the people who chatted with you. Try again.', style: context.text.bodyMedium)),
+                    TextButton(onPressed: () => setState(() => _partners = _deals.chatPartners(widget.listing.id)), child: const Text('Try again')),
                   ]);
                 }
                 final list = snap.data ?? const <ChatPartner>[];

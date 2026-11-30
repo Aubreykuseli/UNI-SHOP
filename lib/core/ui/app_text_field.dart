@@ -95,7 +95,10 @@ class _AppTextFieldState extends State<AppTextField> {
     final group = PasswordVisibilityGroup.maybeOf(context);
     final hidden = widget.obscure && (group?.value ?? _localHidden);
     final p = context.palette;
-    return TextFormField(
+    // Tall multi-line boxes: a centred prefix icon floats in the middle of the box, so the icon is
+    // drawn separately and pinned beside the first line instead.
+    final topIcon = widget.icon != null && !widget.obscure && (widget.maxLines > 1 || (widget.minLines ?? 1) > 1);
+    final field = TextFormField(
       key: widget.fieldKey,
       controller: widget.controller,
       initialValue: widget.controller == null ? widget.initialValue : null,
@@ -123,7 +126,8 @@ class _AppTextFieldState extends State<AppTextField> {
         helperText: widget.helper,
         helperMaxLines: 3,
         counterText: '',
-        prefixIcon: widget.icon == null
+        contentPadding: topIcon ? const EdgeInsets.fromLTRB(48, 16, Space.lg, 16) : null,
+        prefixIcon: widget.icon == null || topIcon
             ? null
             : Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.md + 2),
@@ -146,6 +150,15 @@ class _AppTextFieldState extends State<AppTextField> {
             : null,
       ),
     );
+    if (!topIcon) return field;
+    return Stack(children: [
+      field,
+      Positioned(
+        left: Space.md + 2,
+        top: 18,
+        child: IgnorePointer(child: AppIcon(widget.icon!, size: 20, color: p.muted)),
+      ),
+    ]);
   }
 }
 

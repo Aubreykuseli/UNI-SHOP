@@ -26,6 +26,7 @@ import 'listing_card.dart';
 import 'listing_grid.dart';
 import '../../../core/ui/network_banner.dart';
 import '../../../core/realtime/topic_bus.dart';
+import '../../posting/post_flow.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key, this.active = true});
@@ -247,22 +248,6 @@ class _HomeTabState extends State<HomeTab> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, 0),
-                      child: FutureBuilder<List<HeroListing>>(
-                        future: _hero,
-                        builder: (context, snap) {
-                          if (!snap.hasData && snap.connectionState != ConnectionState.done) return const HeroCarouselSkeleton();
-                          final items = snap.data ?? const <HeroListing>[];
-                          if (items.isEmpty) return const SizedBox.shrink();
-                          return HeroCarousel(key: ValueKey(items.map((e) => e.listing.id).join(',')), items: items, active: widget.active);
-                        },
-                      ),
-                    ),
-                  ),
-                  if (!session.signedIn)
-                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, 0), child: WelcomeStrip())),
-                  SliverToBoxAdapter(
                     child: FutureBuilder<List<Category>>(
                       future: _categories,
                       builder: (context, snap) {
@@ -305,6 +290,20 @@ class _HomeTabState extends State<HomeTab> {
                   ),
                   if (needsVerification)
                     SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(Space.lg, Space.lg, Space.lg, Space.lg), child: _VerifyCta(rejected: profile.verification == VerificationStatus.rejected))),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, 0),
+                      child: FutureBuilder<List<HeroListing>>(
+                        future: _hero,
+                        builder: (context, snap) {
+                          if (!snap.hasData && snap.connectionState != ConnectionState.done) return const HeroCarouselSkeleton();
+                          final items = snap.data ?? const <HeroListing>[];
+                          if (items.isEmpty) return const SizedBox.shrink();
+                          return HeroCarousel(key: ValueKey(items.map((e) => e.listing.id).join(',')), items: items, active: widget.active);
+                        },
+                      ),
+                    ),
+                  ),
                   if (allCategories) ...[
                     _Section(
                       title: 'Trending services',
@@ -332,6 +331,8 @@ class _HomeTabState extends State<HomeTab> {
                   ListingSlivers(
                     feed: _feed,
                     searching: !allCategories,
+                    emptyActionLabel: 'Post a listing',
+                    onEmptyAction: () => startPosting(context),
                     onClearFilters: () {
                       _filters = const ListingFilters();
                       _counts = CategoryCounts.load(_repo);
@@ -415,7 +416,7 @@ class _VerifyCta extends StatelessWidget {
             const SizedBox(width: Space.lg),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(rejected ? 'Verification was not approved' : 'Get your verified badge', style: context.text.titleMedium),
+                Text(rejected ? 'Verification not approved' : 'Get your verified badge', style: context.text.titleMedium),
                 const SizedBox(height: 2),
                 Text(rejected ? 'Submit clearer photos to try again.' : 'Verified sellers earn more trust and more messages.', style: context.text.bodySmall),
               ]),

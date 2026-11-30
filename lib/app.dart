@@ -1,3 +1,4 @@
+import 'core/ui/app_scaffold.dart';
 import 'package:flutter/material.dart';
 
 import 'core/di/service_locator.dart';
@@ -73,7 +74,7 @@ class _LoadingScreen extends StatelessWidget {
   const _LoadingScreen();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) => const AppScaffold(body: Center(child: CircularProgressIndicator()));
 }
 
 class _ProfileErrorScreen extends StatelessWidget {
@@ -81,7 +82,7 @@ class _ProfileErrorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
       body: SafeArea(
         child: Column(
           children: [

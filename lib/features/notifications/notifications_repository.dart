@@ -59,14 +59,15 @@ class NotificationsRepository {
   static const pageSize = 25;
 
   Future<List<AppNotification>> page({DateTime? before}) async {
-    var q = _client.from('notifications').select();
+    // Chat messages are delivered by push (FCM), not listed as in-app alerts.
+    var q = _client.from('notifications').select().neq('type', 'message');
     if (before != null) q = q.lt('created_at', before.toUtc().toIso8601String());
     final rows = await q.order('created_at', ascending: false).limit(pageSize);
     return rows.map<AppNotification>((r) => AppNotification.fromMap(r)).toList();
   }
 
   Future<int> unreadCount() async {
-    final res = await _client.from('notifications').select('id').isFilter('read_at', null).count(CountOption.exact);
+    final res = await _client.from('notifications').select('id').neq('type', 'message').isFilter('read_at', null).count(CountOption.exact);
     return res.count;
   }
 

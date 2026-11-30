@@ -39,7 +39,6 @@ class BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
     return Semantics(
       label: 'UNI-SHOP',
       image: true,
@@ -48,10 +47,14 @@ class BrandMark extends StatelessWidget {
         dark ? 'assets/images/logo_mark_dark.png' : 'assets/images/logo_mark.png',
         height: height,
         width: height * _aspect,
-        cacheHeight: (height * dpr).round(),
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
         gaplessPlayback: true,
+        // Never leave a blank hole: say why in the console, and keep the space so the layout does not jump.
+        errorBuilder: (_, error, __) {
+          debugPrint('BrandMark: could not load the logo image: $error');
+          return SizedBox(height: height, width: height * _aspect);
+        },
       ),
     );
   }

@@ -8,6 +8,7 @@ import '../../../../core/ui/feedback.dart';
 import '../../../../core/ui/icons.dart';
 import '../../../../core/utils/errors.dart';
 import '../../../../core/utils/image_pipeline.dart';
+import '../../../../core/ui/sheets.dart';
 
 /// Capture or upload a government ID and a selfie. Used by the sign up wizard,
 /// the seller upgrade flow and the standalone verification screen.
@@ -27,7 +28,7 @@ class _VerificationPanelState extends State<VerificationPanel> {
   bool _busy = false;
 
   Future<void> _pick({required bool isId}) async {
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showAppSheet<ImageSource>(
       context: context,
       builder: (c) => SafeArea(
         child: Column(

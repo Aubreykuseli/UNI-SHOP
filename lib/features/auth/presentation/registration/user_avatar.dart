@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../data/profile_repository.dart';
+import '../../../../core/ui/net_image.dart';
 
 /// "Chikondi Banda" -> "CB", "Chikondi" -> "C". Empty names give "?".
 String initialsOf(String? name) {
@@ -46,7 +47,7 @@ class UserAvatar extends StatelessWidget {
           child: bytes != null
               ? Image.memory(bytes!, fit: BoxFit.cover)
               : url != null
-                  ? CachedNetworkImage(
+                  ? NetImage(
                       imageUrl: url,
                       fit: BoxFit.cover,
                       placeholder: (_, __) => Container(color: p.surfaceAlt),

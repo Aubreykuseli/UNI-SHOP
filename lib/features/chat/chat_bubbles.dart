@@ -1,3 +1,4 @@
+import '../../core/ui/app_scaffold.dart';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -11,6 +12,7 @@ import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
 import 'chat_repository.dart';
 import 'voice_player.dart';
+import '../../core/ui/net_image.dart';
 
 /// "Today", "Yesterday" or the date, for the chips between days.
 String dayLabel(DateTime t, [DateTime? now]) {
@@ -43,7 +45,7 @@ String fileTypeLabel(ChatMessage m) {
 }
 
 String messageStatusLabel(ChatMessage m) {
-  if (m.failed) return 'Not sent. Tap to retry';
+  if (m.failed) return 'Not sent. Tap to try again';
   if (m.pending) return 'Sending';
   if (m.readAt != null) return 'Read';
   if (m.deliveredAt != null) return 'Delivered';
@@ -171,7 +173,7 @@ class MessageBubble extends StatelessWidget {
                   if (mine) ...[const SizedBox(width: 4), MessageTicks(message: m)],
                   if (m.failed) ...[
                     const SizedBox(width: 6),
-                    Text('Not sent. Tap to retry', style: context.text.bodySmall?.copyWith(fontSize: 11, color: p.error, fontWeight: FontWeight.w700)),
+                    Text('Not sent. Tap to try again', style: context.text.bodySmall?.copyWith(fontSize: 11, color: p.error, fontWeight: FontWeight.w700)),
                   ],
                 ]),
               ),
@@ -217,7 +219,7 @@ class _ImageContent extends StatelessWidget {
                 ? Container(color: p.border, alignment: Alignment.center, child: snap.connectionState == ConnectionState.done ? AppIcon(AppIcons.image, color: p.muted) : const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4)))
                 : GestureDetector(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ImageViewerScreen(url: url))),
-                    child: CachedNetworkImage(
+                    child: NetImage(
                       imageUrl: url,
                       cacheKey: path, // the signed address changes, the photo does not
                       fit: BoxFit.cover,
@@ -240,14 +242,14 @@ class ImageViewerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         leading: IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const AppIcon(AppIcons.x, color: Colors.white)),
       ),
-      body: Center(child: InteractiveViewer(maxScale: 5, child: CachedNetworkImage(imageUrl: url, fit: BoxFit.contain))),
+      body: Center(child: InteractiveViewer(maxScale: 5, child: NetImage(imageUrl: url, fit: BoxFit.contain))),
     );
   }
 }
@@ -449,4 +451,70 @@ class _WavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WavePainter old) => old.progress != progress || old.color != color || old.shape != shape;
+}
+
+/// The other person is typing: three dots in a bubble at the bottom of the thread, shaped like
+/// their messages. The dots stay still (and fully visible) when the phone asks for reduced motion.
+class TypingBubble extends StatefulWidget {
+  const TypingBubble({super.key, this.label = 'typing'});
+
+  /// Read out to screen readers.
+  final String label;
+
+  @override
+  State<TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<TypingBubble> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final still = context.reduceMotion;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(top: Space.sm),
+        child: Semantics(
+          liveRegion: true,
+          label: widget.label,
+          child: ExcludeSemantics(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: Space.md + 2, vertical: Space.md + 2),
+              decoration: BoxDecoration(color: p.surfaceAlt, borderRadius: Radii.rLg),
+              child: AnimatedBuilder(
+                animation: _c,
+                builder: (context, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < 3; i++) ...[
+                      if (i > 0) const SizedBox(width: 5),
+                      Opacity(
+                        opacity: still ? 0.7 : _dot(_c.value, i),
+                        child: Container(width: 8, height: 8, decoration: BoxDecoration(color: p.muted, shape: BoxShape.circle)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Each dot fades up and down a third of a cycle after the one before it.
+  double _dot(double t, int i) {
+    final x = (t - i * 0.2) % 1.0;
+    final wave = x < 0.5 ? x * 2 : (1 - x) * 2; // 0 to 1 and back
+    return 0.3 + 0.7 * wave;
+  }
 }

@@ -178,6 +178,9 @@ const List<LegalSection> privacySections = [
     'We do not sell your data. We use trusted providers to run the service: Supabase for hosting, database and sign in; Firebase for push alerts; Sentry for crash reports; PayChangu for plan payments; and Geoapify for maps and routes. They only get what they need to do their job.',
     'We may share information when the law requires it or when needed to protect people from harm.',
   ]),
+  LegalSection('Payments between students', [
+    'UNI-SHOP does not handle payments between students. Meet, check the item, then pay directly. You can share payment details in the chat and send a screenshot as proof.',
+  ]),
   LegalSection('Verification photos', [
     'ID and selfie photos are kept in private storage and used only to review your verification request.',
   ]),

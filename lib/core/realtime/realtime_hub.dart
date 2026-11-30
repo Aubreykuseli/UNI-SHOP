@@ -34,7 +34,8 @@ class RealtimeHub with WidgetsBindingObserver {
   final NetworkStatus? _network;
 
   static const _backgroundGrace = Duration(seconds: 90);
-  static const _heartbeat = Duration(minutes: 4);
+  static const _heartbeat = Duration(minutes: 3);
+  static final _random = math.Random();
 
   RealtimeChannel? _channel;
   String? _channelUser;
@@ -46,6 +47,7 @@ class RealtimeHub with WidgetsBindingObserver {
   Timer? _retryTimer;
   Timer? _backgroundTimer;
   Timer? _heartbeatTimer;
+  Timer? _resumeTimer;
   StreamSubscription<void>? _reconnectSub;
   LiveSubscription? _profileSub;
 
@@ -61,7 +63,13 @@ class RealtimeHub with WidgetsBindingObserver {
     // My own profile (verification result, role, name) is kept fresh without anyone calling refresh.
     _profileSub = bus.listen({Topic.profile, Topic.verification}, _session.refreshProfileQuietly, every: const Duration(seconds: 1), settle: const Duration(milliseconds: 250));
     _heartbeatTimer = Timer.periodic(_heartbeat, (_) {
-      if (_foreground) bus.emit(Topic.listings);
+      // A random delay (up to 40 s) spreads thousands of phones over time instead of all at once.
+      Timer(Duration(milliseconds: _random.nextInt(40000)), () {
+        if (_foreground && _started) {
+          bus.emit(Topic.listings);
+          bus.emit(Topic.reviews);
+        }
+      });
     });
     _connect();
   }
@@ -74,6 +82,7 @@ class RealtimeHub with WidgetsBindingObserver {
     _reconnectSub?.cancel();
     _profileSub?.cancel();
     _heartbeatTimer?.cancel();
+    _resumeTimer?.cancel();
     _backgroundTimer?.cancel();
     _retryTimer?.cancel();
     _disconnect();
@@ -122,8 +131,10 @@ class RealtimeHub with WidgetsBindingObserver {
       );
     }
 
-    // Public data everyone sees.
-    watch('listings', Topic.listings);
+    // Public data everyone sees. Only the small tables that almost never change are pushed. The busy ones
+    // (the listings everyone browses) are NOT pushed to every phone: with thousands of people online each
+    // change would be checked and sent once per phone and every phone would reload at the same moment.
+    // Those are refreshed by the heartbeat below (with a random delay) and when a screen is opened.
     watch('categories', Topic.catalog);
     watch('colleges', Topic.catalog);
     watch('campuses', Topic.catalog);
@@ -135,10 +146,14 @@ class RealtimeHub with WidgetsBindingObserver {
       watch('payments', Topic.billing, userColumn: 'user_id');
       watch('profiles', Topic.profile, userColumn: 'id');
       watch('verification_requests', Topic.verification, userColumn: 'user_id');
-      watch('deals', Topic.deals);
-      watch('reviews', Topic.reviews);
-      watch('recommendations', Topic.reviews);
-      watch('user_blocks', Topic.listings); // blocking someone hides their listings from me
+      watch('notification_preferences', Topic.alertPrefs, userColumn: 'user_id');
+      // Everything below is filtered to my own rows, so the server only has to look at changes that matter to me.
+      watch('listings', Topic.listings, userColumn: 'owner_id');
+      watch('deals', Topic.deals, userColumn: 'buyer_id');
+      watch('deals', Topic.deals, userColumn: 'seller_id');
+      watch('reviews', Topic.reviews, userColumn: 'seller_id');
+      watch('recommendations', Topic.reviews, userColumn: 'recommended_id');
+      watch('user_blocks', Topic.listings, userColumn: 'blocker_id'); // blocking someone hides their listings from me
     }
 
     _channel = ch;
@@ -151,7 +166,7 @@ class RealtimeHub with WidgetsBindingObserver {
           connected.value = true;
           // The first connect is covered by the screens' own first load. Every later one may have
           // missed changes, so everything reloads once.
-          if (_everSubscribed) bus.emitAll();
+          if (_everSubscribed) _emitAllSoon();
           _everSubscribed = true;
         case RealtimeSubscribeStatus.channelError:
         case RealtimeSubscribeStatus.timedOut:
@@ -164,12 +179,23 @@ class RealtimeHub with WidgetsBindingObserver {
     });
   }
 
+  /// After an outage or a long sleep many phones come back together. A short random delay keeps them from
+  /// all reloading in the same second.
+  void _emitAllSoon() {
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(Duration(milliseconds: 200 + _random.nextInt(4000)), () {
+      if (_started) bus.emitAll();
+    });
+  }
+
   void _scheduleRetry(int gen) {
     if (!_started || !_foreground || gen != _generation) return;
     _retryTimer?.cancel();
     final seconds = math.min(60, 2 << math.min(_retries, 5)); // 2, 4, 8, 16, 32, 60
     _retries++;
-    _retryTimer = Timer(Duration(seconds: seconds), () {
+    // Plus up to 50% random, so a server restart does not bring every phone back in the same second.
+    final wait = Duration(milliseconds: seconds * 1000 + _random.nextInt(seconds * 500));
+    _retryTimer = Timer(wait, () {
       if (gen == _generation) _connect();
     });
   }
@@ -185,7 +211,7 @@ class RealtimeHub with WidgetsBindingObserver {
         _foreground = true;
         if (wasAway && _channel == null) _connect();
         // Even when the socket survived, events may have been dropped while the phone slept.
-        bus.emitAll();
+        _emitAllSoon();
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
       case AppLifecycleState.detached:

@@ -88,7 +88,7 @@ class _DealCardState extends State<DealCard> {
     var actions = <Widget>[];
     if (d.status == 'pending' && imBuyer) {
       heading = 'Did you buy "$title"?';
-      message = '${widget.otherName} marked it as sold to you. Confirm it so you can review the seller.';
+      message = '${widget.otherName} marked it as sold to you. Confirm it so your review shows as a verified purchase.';
       actions = [
         Expanded(child: AppButton(label: 'Yes, I bought it', compact: true, loading: _busy, onPressed: () => _run(() => _deals.confirm(d.id, accept: true), 'Purchase confirmed.'))),
         const SizedBox(width: Space.md),
@@ -102,7 +102,7 @@ class _DealCardState extends State<DealCard> {
       ];
     } else if (imBuyer) {
       heading = 'Purchase confirmed';
-      message = _canReview ? 'You can now review the seller.' : 'Thank you. Your review is in.';
+      message = _canReview ? 'Tell others how it went.' : 'Thank you. Your review is in.';
       if (_canReview) {
         actions = [
           Expanded(
@@ -110,7 +110,7 @@ class _DealCardState extends State<DealCard> {
               label: 'Review the seller',
               compact: true,
               onPressed: () async {
-                final saved = await showReviewSheet(context, dealId: d.id, sellerName: widget.otherName);
+                final saved = await showReviewSheet(context, sellerId: d.sellerId, dealId: d.id, sellerName: widget.otherName);
                 if (saved) _load();
               },
             ),
@@ -119,7 +119,7 @@ class _DealCardState extends State<DealCard> {
       }
     } else {
       heading = 'Sold to ${widget.otherName}';
-      message = 'They confirmed the purchase and can now review you.';
+      message = 'They confirmed the purchase.';
     }
 
     return Container(

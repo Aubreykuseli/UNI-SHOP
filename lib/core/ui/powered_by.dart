@@ -5,7 +5,7 @@ import '../config/app_config.dart';
 import 'icons.dart';
 import '../theme/tokens.dart';
 
-/// "Powered By MTech Systems". Opens a mailto link to the support address.
+/// "Powered by MTech Systems". Opens a mailto link to the support address.
 class PoweredBy extends StatelessWidget {
   const PoweredBy({super.key, this.mutedColor, this.nameColor});
 
@@ -42,7 +42,7 @@ class PoweredBy extends StatelessWidget {
               widthFactor: 1,
               child: Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: 'Powered By ', style: base.copyWith(color: muted)),
+                  TextSpan(text: 'Powered by ', style: base.copyWith(color: muted)),
                   TextSpan(text: 'MTech Systems', style: base.copyWith(color: name, fontWeight: FontWeight.w800)),
                 ]),
               ),

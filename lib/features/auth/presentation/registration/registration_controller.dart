@@ -28,6 +28,8 @@ class RegistrationController extends ChangeNotifier {
       fullName = existing.fullName ?? '';
       username = existing.username ?? '';
       phone = existing.phone ?? '';
+      gender = existing.gender;
+      dateOfBirth = existing.dateOfBirth;
     }
     if (mode == WizardMode.sellerUpgrade) role = AppRole.seller;
   }
@@ -41,6 +43,8 @@ class RegistrationController extends ChangeNotifier {
   String fullName = '';
   String email = '';
   String phone = '';
+  Gender? gender;
+  DateTime? dateOfBirth;
   String username = '';
   String password = '';
   String confirmPassword = '';
@@ -204,6 +208,8 @@ class RegistrationController extends ChangeNotifier {
           fullName: fullName.trim(),
           username: username.trim().toLowerCase(),
           phone: phoneE164,
+          gender: gender!,
+          dateOfBirth: dateOfBirth!,
           collegeId: college!.id,
           campusId: campus!.id,
           role: role!,
@@ -216,6 +222,8 @@ class RegistrationController extends ChangeNotifier {
           username: username,
           fullName: fullName,
           phone: phoneE164,
+          gender: gender!,
+          dateOfBirth: dateOfBirth!,
           collegeId: college!.id,
           campusId: campus!.id,
           role: role!,
@@ -237,7 +245,7 @@ class RegistrationController extends ChangeNotifier {
       try {
         await profiles.submitVerification(idImage: idImage!, selfie: selfie!);
       } catch (_) {
-        warnings.add('Your verification photos could not be uploaded. You can retry from the home screen.');
+        warnings.add('Your verification photos could not be uploaded. You can try again from the home screen.');
       }
     }
     await session.refreshProfile();

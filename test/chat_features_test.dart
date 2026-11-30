@@ -42,7 +42,7 @@ void main() {
       final sent = ChatMessage.fromMap(row({'body': 'a'}));
       expect(messageStatusLabel(sent), 'Sent');
       expect(messageStatusLabel(sent.copyWith(pending: true)), 'Sending');
-      expect(messageStatusLabel(sent.copyWith(failed: true)), 'Not sent. Tap to retry');
+      expect(messageStatusLabel(sent.copyWith(failed: true)), 'Not sent. Tap to try again');
       expect(messageStatusLabel(ChatMessage.fromMap(row({'body': 'a', 'delivered_at': '2026-11-27T10:00:05+00:00'}))), 'Delivered');
       expect(messageStatusLabel(ChatMessage.fromMap(row({'body': 'a', 'delivered_at': '2026-11-27T10:00:05+00:00', 'read_at': '2026-11-27T10:00:09+00:00'}))), 'Read');
     });

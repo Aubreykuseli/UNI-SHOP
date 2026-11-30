@@ -20,15 +20,6 @@ void main() {
     await setUpTestLocator();
   });
 
-  testWidgets('welcome strip lists the three points and both buttons', (tester) async {
-    await tester.pumpWidget(testApp(const Scaffold(body: SingleChildScrollView(child: WelcomeStrip()))));
-    expect(find.textContaining('Post free'), findsOneWidget);
-    expect(find.textContaining('Chat'), findsOneWidget);
-    expect(find.textContaining('Meet on campus'), findsOneWidget);
-    expect(find.text('Create account'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
-  });
-
   testWidgets('start selling card says the first 4 listings are free', (tester) async {
     await tester.pumpWidget(testApp(const Scaffold(body: SingleChildScrollView(child: StartSellingCard()))));
     expect(find.text('Start selling'), findsNWidgets(2)); // title and button

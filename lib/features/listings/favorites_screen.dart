@@ -9,6 +9,7 @@ import '../home/data/listings_repository.dart';
 import '../home/presentation/listing_grid.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../../core/navigation/app_navigator.dart';
 
 class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
@@ -67,7 +68,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               const SliverToBoxAdapter(child: SizedBox(height: Space.md)),
-              ListingSlivers(feed: _feed, emptyTitle: 'Nothing saved yet', emptyMessage: 'Tap the heart on a listing to keep it here.', emptyIcon: AppIcons.heart),
+              ListingSlivers(feed: _feed, emptyTitle: 'Nothing saved yet', emptyMessage: 'Tap the heart on a listing to keep it here.', emptyIcon: AppIcons.heart, emptyActionLabel: 'Browse listings', onEmptyAction: () => AppNavigator.goToTab(AppNavigator.tabBrowse)),
             ],
           ),
         ),

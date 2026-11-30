@@ -45,7 +45,7 @@ class _UniversityFilterFieldState extends State<UniversityFilterField> {
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
-        showAppSnack(context, 'Could not load universities. Check your connection and try again.', isError: true);
+        showAppSnack(context, 'We could not load universities. Check your connection and try again.', isError: true);
       }
     }
   }

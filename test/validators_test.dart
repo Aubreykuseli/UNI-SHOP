@@ -7,11 +7,18 @@ void main() {
       expect(Validators.normalizePhone('0888 123 456'), '+265888123456');
       expect(Validators.normalizePhone('+265 991 234 567'), '+265991234567');
       expect(Validators.normalizePhone('888123456'), '+265888123456');
+      expect(Validators.normalizePhone('265888123456'), '+265888123456');
+      expect(Validators.normalizePhone('+265 0888 123 456'), '+265888123456');
+      expect(Validators.normalizePhone('00265 999 123 456'), '+265999123456');
+      expect(Validators.normalizePhone('(0999) 123-456'), '+265999123456');
     });
     test('rejects invalid numbers', () {
       expect(Validators.normalizePhone('0123456'), isNull);
       expect(Validators.phone('abc'), isNotNull);
       expect(Validators.phone('0888123456'), isNull);
+      expect(Validators.normalizePhone('+254712345678'), isNull);
+      expect(Validators.normalizePhone('09991234'), isNull);
+      expect(Validators.normalizePhone('0999 123 456 7'), isNull);
     });
   });
 

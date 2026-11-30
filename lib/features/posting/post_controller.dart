@@ -277,7 +277,15 @@ class PostController extends ChangeNotifier {
       final images = ((row?['data'] as Map?)?['images'] as List?) ?? const [];
       final paths = [for (final i in images) ...[i['path'] as String, i['thumb'] as String]];
       await _client.from('listing_drafts').delete().eq('user_id', _uid);
-      if (paths.isNotEmpty) await _client.storage.from('listings').remove(paths);
+      if (paths.isEmpty) return;
+      // A draft can still list photos that were already published (if clearing it after publishing
+      // failed once). Deleting those files would blank a live listing, so keep anything a listing uses.
+      final live = await _client.from('listings').select('image_paths, thumb_paths').eq('owner_id', _uid);
+      final inUse = <String>{
+        for (final l in live as List) ...[...((l['image_paths'] as List?) ?? const []).cast<String>(), ...((l['thumb_paths'] as List?) ?? const []).cast<String>()],
+      };
+      final removable = paths.where((p) => !inUse.contains(p)).toList();
+      if (removable.isNotEmpty) await _client.storage.from('listings').remove(removable);
     } catch (_) {/* the cleanup job removes leftovers */}
   }
 
@@ -333,7 +341,8 @@ class PostController extends ChangeNotifier {
             if (!_disposed) notifyListeners();
           },
         );
-        await ensureServed(Uri.parse(_client.storage.from('listings').getPublicUrl(thumb)));
+        await ensureServed(Uri.parse(_client.storage.from('listings').getPublicUrl(path)), expectedBytes: full.length);
+        await ensureServed(Uri.parse(_client.storage.from('listings').getPublicUrl(thumb)), expectedBytes: small.length);
         if (slot.cancelled) {
           unawaited(_client.storage.from('listings').remove([path, thumb]).then((_) {}).catchError((_) {}));
           return;
@@ -418,7 +427,11 @@ class PostController extends ChangeNotifier {
     };
 
     if (editing) {
-      await _client.from('listings').update(values).eq('id', draft.listingId);
+      final rows = await _client.from('listings').update(values).eq('id', draft.listingId).select('id');
+      if ((rows as List).isEmpty) {
+        // Nothing was saved, so nothing may be deleted: the listing still points at those photos.
+        throw const AppException('Your changes were not saved. Sign in again, then try again.');
+      }
       // The edit is saved, so photos the owner removed can go now.
       if (_toDelete.isNotEmpty) {
         try {
@@ -438,9 +451,15 @@ class PostController extends ChangeNotifier {
       'status': 'active',
     });
     _saveTimer?.cancel();
-    try {
-      await _client.from('listing_drafts').delete().eq('user_id', _uid);
-    } catch (_) {}
+    _disposed = true; // no autosave may bring the draft back now that the listing exists
+    for (var i = 0; i < 3; i++) {
+      try {
+        await _client.from('listing_drafts').delete().eq('user_id', _uid);
+        break;
+      } catch (_) {
+        await Future<void>.delayed(Duration(milliseconds: 400 * (i + 1)));
+      }
+    }
   }
 
   @override

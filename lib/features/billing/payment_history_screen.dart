@@ -13,6 +13,8 @@ import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
 import 'billing_repository.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../../core/ui/sheets.dart';
+import 'billing_screen.dart';
 
 /// Every subscription payment the person has made: current plan, totals, filters and a receipt for each.
 class PaymentHistoryScreen extends StatefulWidget {
@@ -157,7 +159,16 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                             if (shown.isEmpty)
                               Padding(
                                 padding: const EdgeInsets.symmetric(vertical: Space.xl),
-                                child: Text(_payments.isEmpty ? 'No payments yet. When you pay for a plan it will show up here.' : 'No payments match this filter.', style: context.text.bodyMedium?.copyWith(color: p.muted)),
+                                child: Column(children: [
+                                  Text(_payments.isEmpty ? 'No payments yet. When you pay for a plan it will show up here.' : 'No payments match this filter.', textAlign: TextAlign.center, style: context.text.bodyMedium?.copyWith(color: p.muted)),
+                                  if (_payments.isEmpty) ...[
+                                    const SizedBox(height: Space.lg),
+                                    AppButton(label: 'See plans', expand: false, onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BillingScreen()))),
+                                  ] else ...[
+                                    const SizedBox(height: Space.lg),
+                                    AppButton(label: 'Show all payments', expand: false, variant: AppButtonVariant.outlined, onPressed: () => setState(() => _filter = _Filter.all)),
+                                  ],
+                                ]),
                               )
                             else
                               for (final pay in shown) ...[
@@ -191,7 +202,7 @@ class _PlanSummary extends StatelessWidget {
     final title = switch (summary.status) {
       'active' => '${plan?.name ?? summary.planId ?? 'Paid'} plan active',
       'past_due' => 'Payment overdue',
-      'canceled' => 'Plan canceled',
+      'canceled' => 'Plan cancelled',
       _ => 'Free plan',
     };
     final body = active ? 'Valid until ${shortDate(summary.periodEnd!)}' : '${summary.liveListings} of ${summary.freeLimit} free live listings in use';
@@ -246,7 +257,7 @@ class PaymentRow extends StatelessWidget {
       label: '${pay.planId} plan, ${formatMwk(pay.amount)}, $label, ${shortDate(pay.createdAt)}',
       excludeSemantics: true,
       child: InkWell(
-        onTap: () => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => PaymentReceipt(pay, plan: plan)),
+        onTap: () => showAppSheet<void>(context: context, isScrollControlled: true, builder: (_) => PaymentReceipt(pay, plan: plan)),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.md),
           child: Row(children: [

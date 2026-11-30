@@ -8,6 +8,7 @@ import '../../core/ui/feedback.dart';
 import '../../core/utils/errors.dart';
 import '../auth/presentation/auth_helpers.dart';
 import '../home/data/listings_repository.dart';
+import '../../core/ui/sheets.dart';
 
 const _reasons = {
   'spam': 'Spam or duplicate',
@@ -21,7 +22,7 @@ const _reasons = {
 Future<void> showReportSheet(BuildContext context, {required String targetType, required String targetId, required String title}) async {
   if (!await requireAuth(context, reason: 'Create an account to report content.')) return;
   if (!context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showAppSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (_) => _ReportForm(targetType: targetType, targetId: targetId, title: title),

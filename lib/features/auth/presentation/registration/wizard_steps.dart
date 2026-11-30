@@ -22,6 +22,7 @@ import 'pickers.dart';
 import 'registration_controller.dart';
 import 'user_avatar.dart';
 import 'verification_panel.dart';
+import '../../../../core/ui/sheets.dart';
 
 class _StepShell extends StatelessWidget {
   const _StepShell({required this.formKey, required this.children});
@@ -39,10 +40,18 @@ class _StepShell extends StatelessWidget {
 const _gap = SizedBox(height: Space.lg);
 
 // 1. Account details ---------------------------------------------------------
-class DetailsStep extends StatelessWidget {
+class DetailsStep extends StatefulWidget {
   const DetailsStep({super.key, required this.c, required this.formKey});
   final RegistrationController c;
   final GlobalKey<FormState> formKey;
+
+  @override
+  State<DetailsStep> createState() => _DetailsStepState();
+}
+
+class _DetailsStepState extends State<DetailsStep> {
+  RegistrationController get c => widget.c;
+  GlobalKey<FormState> get formKey => widget.formKey;
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +93,10 @@ class DetailsStep extends StatelessWidget {
         validator: Validators.phone,
         onChanged: (v) => c.phone = v,
       ),
+      _gap,
+      GenderField(value: c.gender, onSelected: (g) => setState(() => c.gender = g)),
+      _gap,
+      BirthDateField(value: c.dateOfBirth, onSelected: (d) => setState(() => c.dateOfBirth = d)),
       _gap,
       AppTextField(
         label: 'Username',
@@ -339,7 +352,7 @@ class _ProfileStepState extends State<ProfileStep> {
   RegistrationController get c => widget.c;
 
   Future<void> _pickPhoto() async {
-    final source = await showModalBottomSheet<ImageSource>(
+    final source = await showAppSheet<ImageSource>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -394,6 +407,7 @@ class _ProfileStepState extends State<ProfileStep> {
       const SizedBox(height: Space.xl),
       AppTextField(
         label: 'Bio (optional)',
+        icon: AppIcons.user,
         initialValue: c.bio,
         minLines: 2,
         maxLines: 4,

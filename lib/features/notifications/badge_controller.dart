@@ -67,20 +67,22 @@ class BadgeController extends ChangeNotifier with WidgetsBindingObserver {
     _deliverAll();
     _channel = _client
         .channel('badges:$id')
+        // A new message always updates its conversation row (last message time, preview, sender), so
+        // watching MY conversations (two filtered subscriptions) tells me about every new message without
+        // asking the server to check every message sent by everyone against every phone.
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
-          table: 'messages',
-          callback: (payload) {
-            messageTick++;
-            if (payload.eventType == PostgresChangeEvent.insert) {
-              final row = payload.newRecord;
-              if (row['sender_id'] != id) {
-                _client.rpc('mark_messages', params: {'p_conv': row['conversation_id'], 'p_kind': 'delivered'}).catchError((_) {});
-              }
-            }
-            _scheduleRefresh();
-          },
+          table: 'conversations',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'buyer_id', value: id),
+          callback: _onConversation,
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'conversations',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'seller_id', value: id),
+          callback: _onConversation,
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
@@ -101,6 +103,16 @@ class BadgeController extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _wasSubscribed = false;
 
+  void _onConversation(PostgresChangePayload payload) {
+    messageTick++;
+    final row = payload.newRecord;
+    if (payload.eventType != PostgresChangeEvent.delete && row['last_sender_id'] != null && row['last_sender_id'] != _uid) {
+      // Something sent to me reached my phone: the sender sees two ticks.
+      _client.rpc('mark_messages', params: {'p_conv': row['id'], 'p_kind': 'delivered'}).catchError((_) {});
+    }
+    _scheduleRefresh();
+  }
+
   void _scheduleRefresh() {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), refresh);
@@ -110,7 +122,7 @@ class BadgeController extends ChangeNotifier with WidgetsBindingObserver {
     if (_uid == null) return;
     try {
       final m = await _client.rpc('unread_message_count');
-      final n = await _client.from('notifications').select('id').isFilter('read_at', null).count(CountOption.exact);
+      final n = await _client.from('notifications').select('id').neq('type', 'message').isFilter('read_at', null).count(CountOption.exact);
       unreadMessages = (m as int?) ?? 0;
       unreadNotifications = n.count;
       notifyListeners();

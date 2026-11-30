@@ -86,22 +86,18 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('pause button stops autoplay and offers play', (tester) async {
+  testWidgets('reduced motion does not autoplay', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.pumpWidget(host(three));
-    await tester.tap(find.byTooltip('Pause slideshow'));
-    await tester.pump();
-    expect(find.byTooltip('Play slideshow'), findsOneWidget);
     await tester.pump(const Duration(seconds: 12));
     expect(find.text('Title A'), findsOneWidget);
   });
 
-  testWidgets('reduced motion starts paused', (tester) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  testWidgets('has no pause button or progress bars', (tester) async {
     await tester.pumpWidget(host(three));
-    expect(find.byTooltip('Play slideshow'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 12));
-    expect(find.text('Title A'), findsOneWidget);
+    expect(find.byTooltip('Pause slideshow'), findsNothing);
+    expect(find.byTooltip('Play slideshow'), findsNothing);
   });
 
   testWidgets('slide is announced with its position', (tester) async {
@@ -111,10 +107,9 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('a single slide has no arrows, pause button or progress', (tester) async {
+  testWidgets('a single slide has no arrows', (tester) async {
     await tester.pumpWidget(host([item('A', 'product')]));
     expect(find.byTooltip('Next slide'), findsNothing);
-    expect(find.byTooltip('Pause slideshow'), findsNothing);
     expect(find.text('Title A'), findsOneWidget);
   });
 }

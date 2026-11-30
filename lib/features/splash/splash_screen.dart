@@ -31,6 +31,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Decode both logo files now so the mark is ready on the first frame, not part way through the fade.
+    precacheImage(const AssetImage('assets/images/logo_mark.png'), context, onError: (e, _) => debugPrint('Splash: logo_mark.png failed: $e'));
+    precacheImage(const AssetImage('assets/images/logo_mark_dark.png'), context, onError: (e, _) => debugPrint('Splash: logo_mark_dark.png failed: $e'));
     if (context.reduceMotion) {
       _c.value = 1;
     } else if (!_c.isAnimating && _c.value == 0) {

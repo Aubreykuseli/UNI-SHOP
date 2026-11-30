@@ -31,40 +31,61 @@ class ProfileRepository {
     required String username,
     required String fullName,
     required String phone,
+    required Gender gender,
+    required DateTime dateOfBirth,
     required String collegeId,
     required String campusId,
     required AppRole role,
     String? bio,
     SellerDetails? seller,
   }) async {
-    await _client.from('profiles').update({
+    final rows = await _client.from('profiles').update({
       'username': username.trim().toLowerCase(),
       'full_name': fullName.trim(),
       'phone': phone,
+      'gender': gender.wire,
+      'date_of_birth': dateOnly(dateOfBirth),
       'college_id': collegeId,
       'campus_id': campusId,
       'role': role.name,
       'bio': (bio ?? '').trim().isEmpty ? null : bio!.trim(),
       if (seller != null) ...seller.toProfileMap(),
       'profile_completed': true,
-    }).eq('id', _uid);
+    }).eq('id', _uid).select('id');
+    if ((rows as List).isEmpty) throw const AppException('Your profile could not be saved. Sign in again, then try again.');
   }
 
   /// A buyer becomes a seller. The same account keeps buying.
   Future<void> becomeSeller(SellerDetails seller) async {
-    await _client.from('profiles').update({'role': 'seller', ...seller.toProfileMap()}).eq('id', _uid);
+    final rows = await _client.from('profiles').update({'role': 'seller', ...seller.toProfileMap()}).eq('id', _uid).select('id');
+    if ((rows as List).isEmpty) throw const AppException('Your account could not be updated. Sign in again, then try again.');
+  }
+
+  /// Uploads to the avatars bucket and proves the whole file can be read back, trying up to three times.
+  Future<void> _putVerified(String path, Uint8List bytes, String what) async {
+    Object? last;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await _client.storage.from('avatars').uploadBinary(
+              path,
+              bytes,
+              fileOptions: const FileOptions(contentType: 'image/jpeg', cacheControl: '31536000', upsert: true),
+            );
+        await ensureServed(Uri.parse(avatarUrl(path)!), what: what, expectedBytes: bytes.length);
+        return;
+      } catch (e) {
+        last = e;
+        if (attempt < 2) await Future<void>.delayed(Duration(seconds: 1 << attempt));
+      }
+    }
+    throw last!;
   }
 
   Future<void> uploadAvatar(Uint8List bytes) async {
     final path = '$_uid/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    await _client.storage.from('avatars').uploadBinary(
-          path,
-          bytes,
-          fileOptions: const FileOptions(contentType: 'image/jpeg', cacheControl: '31536000', upsert: true),
-        );
-    await ensureServed(Uri.parse(avatarUrl(path)!), what: 'profile photo');
+    await _putVerified(path, bytes, 'profile photo');
     final rows = await _client.from('profiles').update({'avatar_path': path}).eq('id', _uid).select('id');
-    if ((rows as List).isEmpty) throw const AppException('Your profile photo could not be saved. Please try again.');
+    if ((rows as List).isEmpty) throw const AppException('Your profile photo could not be saved. Try again.');
   }
 
   /// ID and selfie go to a private bucket. A database trigger marks the
@@ -115,6 +136,11 @@ class ProfileRepository {
     return (whatsapp: m['whatsapp'] as String?, meetingArea: m['meeting_area'] as String?);
   }
 
+  Future<List<BlockedUser>> blockedUsers() async {
+    final rows = await _client.rpc('my_blocked_users') as List;
+    return rows.map((r) => BlockedUser.fromMap(Map<String, dynamic>.from(r as Map))).toList();
+  }
+
   Future<void> setRecommend(String userId, bool on) async {
     if (on) {
       await _client.from('recommendations').insert({'recommender_id': _uid, 'recommended_id': userId});
@@ -123,20 +149,19 @@ class ProfileRepository {
     }
   }
 
+  /// Saves changes to my profile. A write that the server accepts but applies to no row (an expired
+  /// session or a blocked update) used to look like success and then the old values came back on the next
+  /// refresh. It is now reported.
   Future<void> updateMine(Map<String, dynamic> values) async {
-    await _client.from('profiles').update(values).eq('id', _uid);
+    final rows = await _client.from('profiles').update(values).eq('id', _uid).select('id');
+    if ((rows as List).isEmpty) throw const AppException('Your changes were not saved. Sign in again, then try again.');
   }
 
   Future<void> uploadCover(Uint8List bytes) async {
     final path = '$_uid/cover_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    await _client.storage.from('avatars').uploadBinary(
-          path,
-          bytes,
-          fileOptions: const FileOptions(contentType: 'image/jpeg', cacheControl: '31536000', upsert: true),
-        );
-    await ensureServed(Uri.parse(avatarUrl(path)!), what: 'cover photo');
+    await _putVerified(path, bytes, 'cover photo');
     final rows = await _client.from('profiles').update({'cover_path': path}).eq('id', _uid).select('id');
-    if ((rows as List).isEmpty) throw const AppException('Your cover photo could not be saved. Please try again.');
+    if ((rows as List).isEmpty) throw const AppException('Your cover photo could not be saved. Try again.');
   }
 
   Future<void> deleteDeviceToken(String token) async {

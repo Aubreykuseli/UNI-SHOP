@@ -36,6 +36,7 @@ import 'chat_repository.dart';
 import 'emoji_panel.dart';
 import 'payment_warning.dart';
 import 'voice_recorder.dart';
+import '../../core/ui/net_image.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.conversationId});
@@ -89,6 +90,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _loadingMore = false;
   bool _otherTyping = false;
   bool _otherRecording = false;
+
+  /// Either person blocked the other: the composer is replaced by a notice and nothing can be sent.
+  bool _chatBlocked = false;
   bool _emojiOpen = false;
   bool _showJump = false;
   bool _resumed = true;
@@ -115,6 +119,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
     _reconnectSub = locator<NetworkStatus>().onReconnect.listen((_) {
       _syncLatest();
+      _refreshBlocked();
       final h = _header;
       if (h != null) _refreshPresence(h.otherId);
     });
@@ -128,6 +133,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _typingTimer?.cancel();
     _recordingTimer?.cancel();
     _presenceTimer?.cancel();
+    _presenceSvc.sharingNow.removeListener(_onMySharing);
+    _releaseSharing?.call();
     if (_channel != null) _repo.leave(_channel!);
     if (_presenceChannel != null) _presenceSvc.stopWatching(_presenceChannel!);
     _scroll.dispose();
@@ -142,6 +149,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_resumed && _header != null) {
       _syncLatest();
       _refreshPresence(_header!.otherId);
+      _refreshBlocked();
     }
   }
 
@@ -189,7 +197,31 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     });
     _subscribe();
     _watchPresence(header!.otherId);
-    if (!fromCache) _afterOpen();
+    if (!fromCache) {
+      _afterOpen();
+      _refreshBlocked();
+    }
+  }
+
+  /// Asks the server whether this chat is closed by a block (either way round).
+  Future<void> _refreshBlocked() async {
+    try {
+      final blocked = await _repo.chatBlocked(widget.conversationId);
+      if (mounted && blocked != _chatBlocked) setState(() => _chatBlocked = blocked);
+    } catch (_) {/* offline: the last known state stays */}
+  }
+
+  /// A send that the server refused because of a block: close the chat now and drop the unsent bubble.
+  bool _closedByBlock(Object e, [String? messageId]) {
+    final blocked = e is PostgrestException && (e.code == '42501' || e.message.toLowerCase().contains('blocked'));
+    if (!blocked) return false;
+    if (!mounted) return true;
+    setState(() {
+      _chatBlocked = true;
+      if (messageId != null) _messages.removeWhere((m) => m.id == messageId);
+    });
+    _refreshBlocked();
+    return true;
   }
 
   void _afterOpen() {
@@ -285,15 +317,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  String? _presenceOther;
+  VoidCallback? _releaseSharing;
+
+  /// My own switch changed (here or on another device): show or hide their status straight away.
+  void _onMySharing() {
+    final other = _presenceOther;
+    if (other == null || !mounted) return;
+    if (!_presenceSvc.sharingNow.value) setState(() => _peer = PeerPresence.unknown);
+    _refreshPresence(other);
+  }
+
   Future<void> _watchPresence(String otherId) async {
+    if (_presenceOther == null) {
+      _presenceOther = otherId;
+      _releaseSharing = _presenceSvc.watchSharing();
+      _presenceSvc.sharingNow.addListener(_onMySharing);
+    }
     await _refreshPresence(otherId);
     if (!mounted) return;
     _presenceChannel ??= _presenceSvc.watch(otherId, (p) {
       if (mounted) setState(() => _peer = p);
     });
     // "online" fades to "last seen" by itself when the other phone stops pinging.
+    // Every 20 seconds it also asks again, because when they switch their status off the server
+    // simply stops sending theirs, and this is how it disappears here.
     _presenceTimer ??= Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted) setState(() => _peer = _presenceSvc.refresh(_peer));
+      if (!mounted) return;
+      setState(() => _peer = _presenceSvc.refresh(_peer));
+      _refreshPresence(otherId);
     });
   }
 
@@ -360,6 +412,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } catch (e, st) {
       Haptic.error();
       if (!mounted) return;
+      if (_closedByBlock(e, id)) return;
       _mark(id, pending: false, failed: true);
       setState(() => _banner = friendlyMessage(e));
       reportError(e, st, where: 'chat_send');
@@ -448,6 +501,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
       } else {
         Haptic.error();
+        if (_closedByBlock(e, id)) return;
         _mark(id, pending: false, failed: true);
         setState(() => _banner = friendlyMessage(e));
         reportError(e, st, where: 'chat_media');
@@ -521,6 +575,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final fresh = await _repo.header(widget.conversationId);
       if (mounted) {
         setState(() => _header = fresh);
+        _refreshBlocked();
         showAppSnack(context, fresh?.iBlocked == true ? '${h.otherName} is blocked.' : '${h.otherName} is unblocked.');
       }
     } catch (e) {
@@ -598,19 +653,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ? StateMessage.loadFailed(what: 'this chat', onRetry: _load)
                   : Column(children: [
                       if (h!.listingTitle != null) _ItemCard(h),
-                      const _PaymentTip(),
                       DealCard(conversationId: widget.conversationId, myId: _repo.myId, otherName: h.otherName),
                       if (_messages.any((m) => mentionsAdvancePayment(m.body))) const PaymentWarningBanner(),
                       Expanded(
                         child: Stack(children: [
                           _messages.isEmpty
-                              ? const SingleChildScrollView(child: Column(children: [SizedBox(height: Space.xl), StateMessage(icon: AppIcons.message, title: 'Say hello', message: 'Ask about the item, agree a price and pick a meeting spot on campus.')]))
+                              ? SingleChildScrollView(
+                                  child: Column(children: [
+                                    const SizedBox(height: Space.xl),
+                                    const StateMessage(icon: AppIcons.message, title: 'Say hello', message: 'Ask about the item, agree a price and pick a meeting spot on campus.'),
+                                    if (_otherTyping) const Padding(padding: EdgeInsets.symmetric(horizontal: Space.lg), child: TypingBubble()),
+                                  ]),
+                                )
                               : ListView.builder(
                                   controller: _scroll,
                                   reverse: true,
                                   padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
-                                  itemCount: _messages.length + 1,
-                                  itemBuilder: (_, i) {
+                                  itemCount: _messages.length + 1 + (_otherTyping ? 1 : 0),
+                                  itemBuilder: (_, rawIndex) {
+                                    // The list is reversed, so index 0 is the bottom: the typing bubble sits there while the
+                                    // other person types, and every message index moves up by one.
+                                    if (_otherTyping && rawIndex == 0) return const TypingBubble();
+                                    final i = _otherTyping ? rawIndex - 1 : rawIndex;
                                     if (i >= _messages.length) {
                                       // The oldest end of the thread: a spinner while older messages load.
                                       if (_more) return const Padding(padding: EdgeInsets.all(Space.md), child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.6))));
@@ -655,9 +719,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         Padding(
                           padding: const EdgeInsets.all(Space.lg),
                           child: Row(children: [
-                            Expanded(child: Text('You blocked ${h.otherName}.', style: context.text.bodyMedium)),
+                            Expanded(child: Text('You blocked ${h.otherName}. You cannot message each other.', style: context.text.bodyMedium)),
                             TextButton(onPressed: _toggleBlock, child: const Text('Unblock')),
                           ]),
+                        )
+                      else if (_chatBlocked)
+                        Padding(
+                          padding: const EdgeInsets.all(Space.lg),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text('You can no longer send messages to ${h.otherName}.', style: context.text.bodyMedium?.copyWith(color: p.muted)),
+                          ),
                         )
                       else ...[
                         ChatComposer(
@@ -678,32 +750,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ]),
         ),
       ),
-    );
-  }
-}
-
-/// Payments between students never go through UNI-SHOP: people agree here, pay each other directly
-/// after meeting, and keep a screenshot as proof. Pinned at the top of the chat, under the item card.
-class _PaymentTip extends StatelessWidget {
-  const _PaymentTip();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.sm),
-      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
-      decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border), color: p.surface),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: const EdgeInsets.only(top: 2), child: AppIcon(AppIcons.shieldCheck, size: 20, color: p.link)),
-        const SizedBox(width: Space.md),
-        Expanded(
-          child: Text(
-            'UNI-SHOP does not handle payments between students. Meet, check the item, then pay directly. You can share payment details here and send a screenshot as proof.',
-            style: context.text.bodySmall,
-          ),
-        ),
-      ]),
     );
   }
 }
@@ -735,7 +781,7 @@ class _ItemCard extends StatelessWidget {
                 height: 52,
                 child: h.listingImage == null
                     ? const ListingImagePlaceholder()
-                    : CachedNetworkImage(imageUrl: repo.imageUrl(h.listingImage!), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
+                    : NetImage(imageUrl: repo.imageUrl(h.listingImage!), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
               ),
             ),
             const SizedBox(width: Space.md),

@@ -21,6 +21,7 @@ import '../home/presentation/top_bar_actions.dart';
 import 'filters_sheet.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../posting/post_flow.dart';
 
 /// The Browse tab: every active listing, products and services together, with
 /// a type switch, category chips with counters, removable filter chips, sorting
@@ -361,6 +362,8 @@ class _ListingsTabState extends State<ListingsTab> {
                 feed: _feed,
                 searching: !_filters.isEmpty,
                 onClearFilters: _clearAll,
+                emptyActionLabel: 'Post a listing',
+                onEmptyAction: () => startPosting(context),
                 suggestionsFor: NoResultsSuggestions(
                   query: _text.text,
                   onQuery: (t) {

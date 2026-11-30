@@ -8,6 +8,7 @@ import '../../core/ui/icons.dart';
 import '../../core/utils/moderation.dart';
 import 'chat_bubbles.dart';
 import 'voice_recorder.dart';
+import '../../core/ui/sheets.dart';
 
 /// The message box: emoji, text, attach and camera, and one round button that is the microphone when
 /// the box is empty and Send when there is text, like WhatsApp. Tapping the microphone starts a voice
@@ -130,9 +131,8 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Future<void> _attach() async {
     widget.focusNode.unfocus();
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showAppSheet<String>(
       context: context,
-      showDragHandle: true,
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Space.xl, Space.sm, Space.xl, Space.xl),

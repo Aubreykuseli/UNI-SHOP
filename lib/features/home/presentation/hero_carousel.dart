@@ -13,6 +13,7 @@ import '../../listings/listing_detail_screen.dart';
 import '../data/hero_listing.dart';
 import '../data/listings_repository.dart';
 import '../../../core/ui/listing_placeholder.dart';
+import '../../../core/ui/net_image.dart';
 
 /// Solid dark colours for the details panel and the controls. Fixed in both themes so text on top
 /// of a photo always has the same strong contrast.
@@ -31,8 +32,7 @@ const _slideMove = Duration(milliseconds: 350);
 ///
 /// Autoplay runs every 5 seconds and stops while the person touches it, while Home is not on
 /// screen ([active] false, or another page covering it), while the app is in the background, and
-/// by default when the phone asks for reduced motion or a screen reader is on (the pause button
-/// then shows "play" and the person can start it). Only the slide on screen loads its photo; when
+/// when the phone asks for reduced motion or a screen reader is on. Only the slide on screen loads its photo; when
 /// it has finished, the next photo is fetched, so photos never load in parallel.
 class HeroCarousel extends StatefulWidget {
   const HeroCarousel({super.key, required this.items, this.active = true});
@@ -53,8 +53,7 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
   /// Absolute page. With more than one slide the list loops, so this starts well inside it.
   late int _page;
 
-  bool? _userChoice; // null until the person presses pause or play
-  int _pointers = 0;
+    int _pointers = 0;
   bool _appResumed = true;
   bool _tickersOn = true;
   bool _reduceMotion = false;
@@ -65,7 +64,7 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
   int get _count => widget.items.length;
   int get _index => _page % _count;
 
-  bool get _playing => _userChoice ?? !(_reduceMotion || _screenReader);
+  bool get _playing => !(_reduceMotion || _screenReader);
 
   bool get _running => _count > 1 && widget.active && _tickersOn && _appResumed && _playing && _pointers == 0;
 
@@ -138,12 +137,6 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     _progress.value = 0;
     _sync();
     _prefetchNext();
-  }
-
-  void _togglePlay() {
-    Haptic.tap();
-    setState(() => _userChoice = !_playing);
-    _sync();
   }
 
   void _step(int by) {
@@ -226,26 +219,9 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
                     },
                   ),
                   if (multi) ...[
-                    Positioned(
-                      left: Space.md,
-                      right: Space.md,
-                      top: Space.md,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          _ProgressPill(progress: _progress, count: n, index: _index, playing: () => _playing),
-                          const Spacer(),
-                          _RoundButton(
-                            tooltip: _playing ? 'Pause slideshow' : 'Play slideshow',
-                            icon: _playing ? AppIcons.pause : AppIcons.play,
-                            onPressed: _togglePlay,
-                          ),
-                        ],
-                      ),
-                    ),
                     Positioned.fill(
                       child: Align(
-                        alignment: const Alignment(0, -0.2),
+                        alignment: const Alignment(0, -0.35),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: Space.sm),
                           child: Row(
@@ -293,61 +269,6 @@ class _RoundButton extends StatelessWidget {
   }
 }
 
-/// One thin segment per slide. Done slides are full, the current one fills over 5 seconds.
-class _ProgressPill extends StatelessWidget {
-  const _ProgressPill({required this.progress, required this.count, required this.index, required this.playing});
-
-  final Animation<double> progress;
-  final int count;
-  final int index;
-  final bool Function() playing;
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md),
-        decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(999)),
-        child: AnimatedBuilder(
-          animation: progress,
-          builder: (context, _) {
-            // Paused before it ever started (reduced motion): show the current segment full, so the position is clear.
-            final current = (playing() || progress.value > 0) ? progress.value : 1.0;
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < count; i++) ...[
-                  if (i > 0) const SizedBox(width: Space.xs),
-                  _Segment(fill: i < index ? 1 : (i == index ? current : 0)),
-                ],
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _Segment extends StatelessWidget {
-  const _Segment({required this.fill});
-  final double fill;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 4,
-      decoration: BoxDecoration(color: _onPanel.withOpacity(0.3), borderRadius: BorderRadius.circular(2)),
-      alignment: Alignment.centerLeft,
-      child: FractionallySizedBox(
-        widthFactor: fill.clamp(0.0, 1.0),
-        child: Container(decoration: BoxDecoration(color: _onPanel, borderRadius: BorderRadius.circular(2))),
-      ),
-    );
-  }
-}
-
 class _Slide extends StatelessWidget {
   const _Slide({required this.item, required this.position, required this.total, required this.cacheWidth, required this.onOpen});
 
@@ -391,7 +312,7 @@ class _Slide extends StatelessWidget {
             children: [
               path == null
                   ? const ListingImagePlaceholder()
-                  : CachedNetworkImage(
+                  : NetImage(
                       imageUrl: locator<ListingsRepository>().imageUrl(path),
                       fit: BoxFit.cover,
                       memCacheWidth: cacheWidth,
@@ -399,12 +320,16 @@ class _Slide extends StatelessWidget {
                       placeholder: (_, __) => const Skeleton(radius: 0),
                       errorWidget: (_, __, ___) => const ListingImagePlaceholder(),
                     ),
+              // The details sit inside the photo as a floating card: a solid dark tint (no gradient) with the
+              // photo showing around it on every side, so the text stays readable on any picture.
               Align(
                 alignment: Alignment.bottomCenter,
-                child: Container(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.md),
+                  child: Container(
                   width: double.infinity,
-                  color: _panel,
-                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.lg),
+                  decoration: BoxDecoration(color: _panel.withOpacity(0.88), borderRadius: Radii.rMd),
+                  padding: const EdgeInsets.all(Space.md),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,6 +380,7 @@ class _Slide extends StatelessWidget {
                         ]),
                       ],
                     ],
+                  ),
                   ),
                 ),
               ),

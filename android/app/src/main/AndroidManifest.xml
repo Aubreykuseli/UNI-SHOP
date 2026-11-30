@@ -77,6 +77,11 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Images that show for a moment and then turn black are a known Impeller (new renderer) problem on some
+             Android phones. Turn this to true again later to test whether it is fixed on your devices. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
     </application>
 
     <!-- Package visibility (Android 11+): lets url_launcher open links, mail, WhatsApp, phone and SMS. -->

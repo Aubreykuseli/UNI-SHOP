@@ -17,6 +17,10 @@ import '../home/data/listings_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../../core/ui/net_image.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../core/config/app_config.dart';
+import '../../core/ui/buttons.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
@@ -148,7 +152,18 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                             ]),
                             const SizedBox(height: Space.md),
                             if (t('views') == 0 && clicks == 0)
-                              Text('No activity yet. Views and clicks appear here as students open your listings.', style: context.text.bodyMedium?.copyWith(color: p.muted))
+                              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('No activity yet. Views and clicks show up here as students open your listings.', style: context.text.bodyMedium?.copyWith(color: p.muted)),
+                                if (session.profile != null) ...[
+                                  const SizedBox(height: Space.lg),
+                                  AppButton(
+                                    label: 'Share your shop',
+                                    variant: AppButtonVariant.outlined,
+                                    leading: AppIcon(AppIcons.share, size: 18, color: p.ink),
+                                    onPressed: () => Share.share('${session.profile!.displayName} on UNI-SHOP: ${AppConfig.profileBaseUrl}/${session.profile!.id}'),
+                                  ),
+                                ],
+                              ])
                             else
                               LineChart(
                                 labels: labels,
@@ -234,7 +249,7 @@ class _ListingStats extends StatelessWidget {
       child: Row(children: [
         ClipRRect(
           borderRadius: Radii.rSm,
-          child: SizedBox(height: 56, width: 56, child: thumb == null ? Container(color: p.surfaceAlt) : CachedNetworkImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => Container(color: p.surfaceAlt))),
+          child: SizedBox(height: 56, width: 56, child: thumb == null ? Container(color: p.surfaceAlt) : NetImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => Container(color: p.surfaceAlt))),
         ),
         const SizedBox(width: Space.md),
         Expanded(

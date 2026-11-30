@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/services/offline_cache.dart';
 import '../../auth/data/models.dart';
+import '../../../core/utils/errors.dart';
 import 'hero_listing.dart';
 import 'top_seller.dart';
 
@@ -416,7 +417,8 @@ class ListingsRepository {
 
   /// Applies an edit to a published listing (the owner only; RLS enforces it).
   Future<void> update(String id, Map<String, dynamic> values) async {
-    await _client.from('listings').update(values).eq('id', id);
+    final rows = await _client.from('listings').update(values).eq('id', id).select('id');
+    if ((rows as List).isEmpty) throw const AppException('Your changes were not saved. Sign in again, then try again.');
   }
 
   Future<void> removeFiles(List<String> paths) async {
@@ -427,7 +429,8 @@ class ListingsRepository {
   }
 
   Future<void> setStatus(String id, String status) async {
-    await _client.from('listings').update({'status': status}).eq('id', id);
+    final rows = await _client.from('listings').update({'status': status}).eq('id', id).select('id');
+    if ((rows as List).isEmpty) throw const AppException('That change was not saved. Try again.');
   }
 
   Future<void> delete(String id) async {

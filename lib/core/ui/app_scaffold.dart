@@ -21,6 +21,7 @@ class AppScaffold extends StatelessWidget {
     this.primary = true,
     this.extendBody = false,
     this.extendBodyBehindAppBar = false,
+    this.showBanner = true,
   });
 
   final PreferredSizeWidget? appBar;
@@ -37,6 +38,10 @@ class AppScaffold extends StatelessWidget {
   final bool primary;
   final bool extendBody;
   final bool extendBodyBehindAppBar;
+
+  /// Set to false only by a screen that draws its own header inside the body. That screen then places
+  /// a [NetworkBanner] directly under its header, so the strip is under the top bar there too.
+  final bool showBanner;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +60,7 @@ class AppScaffold extends StatelessWidget {
       extendBody: extendBody,
       extendBodyBehindAppBar: extendBodyBehindAppBar,
       body: Column(children: [
-        NetworkBanner(safeTop: appBar == null && primary),
+        if (showBanner) NetworkBanner(safeTop: appBar == null && primary),
         Expanded(child: body ?? const SizedBox.shrink()),
       ]),
     );

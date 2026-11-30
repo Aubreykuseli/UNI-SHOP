@@ -10,6 +10,31 @@ enum AppRole {
   }
 }
 
+enum Gender {
+  male('male', 'Male'),
+  female('female', 'Female'),
+  other('other', 'Other'),
+  preferNotToSay('prefer_not_to_say', 'Prefer not to say');
+
+  const Gender(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static Gender? parse(String? v) {
+    for (final g in Gender.values) {
+      if (g.wire == v) return g;
+    }
+    return null;
+  }
+}
+
+/// Youngest age allowed to sign up.
+const minSignupAge = 16;
+
+/// `yyyy-MM-dd`, the form the database and the sign up function expect.
+String dateOnly(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 enum VerificationStatus {
   notVerified('not_verified'),
   pending('pending'),
@@ -30,6 +55,8 @@ class Profile {
     this.fullName,
     this.phone,
     this.bio,
+    this.gender,
+    this.dateOfBirth,
     this.avatarPath,
     this.coverPath,
     this.showUniversity = true,
@@ -53,6 +80,8 @@ class Profile {
   final String? fullName;
   final String? phone;
   final String? bio;
+  final Gender? gender;
+  final DateTime? dateOfBirth;
   final String? avatarPath;
   final String? coverPath;
   final bool showUniversity;
@@ -85,6 +114,8 @@ class Profile {
       fullName: m['full_name'] as String?,
       phone: m['phone'] as String?,
       bio: m['bio'] as String?,
+      gender: Gender.parse(m['gender'] as String?),
+      dateOfBirth: m['date_of_birth'] == null ? null : DateTime.tryParse(m['date_of_birth'] as String),
       avatarPath: m['avatar_path'] as String?,
       coverPath: m['cover_path'] as String?,
       showUniversity: (m['show_university'] as bool?) ?? true,
@@ -189,6 +220,26 @@ class PublicProfile {
   bool get allowRecommendations => (raw['allow_recommendations'] as bool?) ?? true;
   bool get canRecommend => (raw['can_recommend'] as bool?) ?? false;
   bool get iBlocked => (raw['i_blocked'] as bool?) ?? false;
+}
+
+/// Someone I have blocked (from the my_blocked_users database function).
+class BlockedUser {
+  const BlockedUser({required this.userId, required this.name, this.username, this.avatarPath, required this.verified, required this.blockedAt});
+  final String userId;
+  final String name;
+  final String? username;
+  final String? avatarPath;
+  final bool verified;
+  final DateTime blockedAt;
+
+  factory BlockedUser.fromMap(Map<String, dynamic> m) => BlockedUser(
+        userId: m['user_id'] as String,
+        name: (m['name'] as String?) ?? 'Student',
+        username: m['username'] as String?,
+        avatarPath: m['avatar_path'] as String?,
+        verified: (m['verified'] as bool?) ?? false,
+        blockedAt: DateTime.parse(m['blocked_at'] as String).toLocal(),
+      );
 }
 
 class Recommender {

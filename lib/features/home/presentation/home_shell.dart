@@ -28,6 +28,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+  final Set<int> _visited = {0};
 
   static const _postIndex = 2;
   static const _browseIndex = 1;
@@ -51,7 +52,21 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    AppNavigator.tabRequest.addListener(_onTabRequest);
     AppNavigator.markReady();
+  }
+
+  void _onTabRequest() {
+    final r = AppNavigator.tabRequest.value;
+    if (r == null || !mounted) return;
+    if (_items[r.tab].$3 && !session.signedIn) return;
+    setState(() => _index = r.tab);
+  }
+
+  @override
+  void dispose() {
+    AppNavigator.tabRequest.removeListener(_onTabRequest);
+    super.dispose();
   }
 
   Widget _badged(int i, Widget icon, AppPalette p) {
@@ -122,12 +137,16 @@ class _HomeShellState extends State<HomeShell> {
       builder: (context, _) {
         // If the person signs out while on a gated tab, fall back to Home.
         final index = (!session.signedIn && _items[_index].$3) ? 0 : _index;
+        // A tab is built the first time it is opened and then kept alive. Building all of them at start
+        // meant every launch fired every tab's requests at once (feed, hero, counts, chats, sellers).
+        _visited.add(index);
+        Widget lazy(int i, Widget Function() build) => _visited.contains(i) ? build() : const SizedBox.shrink();
         final pages = [
           HomeTab(active: index == 0),
-          ListingsTab(key: ValueKey(_listingsEpoch)),
+          lazy(1, () => ListingsTab(key: ValueKey(_listingsEpoch))),
           const SizedBox.shrink(), // Post is an action, see _post
-          session.signedIn ? const ConversationsScreen() : const SizedBox.shrink(),
-          const SellersScreen(),
+          session.signedIn ? lazy(3, () => const ConversationsScreen()) : const SizedBox.shrink(),
+          lazy(4, () => const SellersScreen()),
         ];
         final body = Column(
           children: [

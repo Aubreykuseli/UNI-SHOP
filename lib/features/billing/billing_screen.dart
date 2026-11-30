@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
@@ -13,10 +14,12 @@ import '../../core/ui/skeleton.dart';
 import '../../core/ui/state_message.dart';
 import '../../core/utils/errors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/mobile_network.dart';
 import '../../core/utils/validators.dart';
 import 'billing_repository.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../../core/ui/sheets.dart';
 
 class BillingScreen extends StatefulWidget {
   const BillingScreen({super.key});
@@ -78,7 +81,7 @@ class _BillingScreenState extends State<BillingScreen> {
 
   Future<void> _pay() async {
     final plan = _plans.firstWhere((p) => p.id == _planId);
-    final paid = await showModalBottomSheet<bool>(
+    final paid = await showAppSheet<bool>(
       context: context,
       isScrollControlled: true,
       isDismissible: false,
@@ -96,7 +99,7 @@ class _BillingScreenState extends State<BillingScreen> {
   String _statusTitle(BillingSummary s) => switch (s.status) {
         'active' => 'Plan active',
         'past_due' => 'Payment overdue',
-        'canceled' => 'Plan canceled',
+        'canceled' => 'Plan cancelled',
         _ => 'Free plan',
       };
 
@@ -228,8 +231,11 @@ class _PaySheet extends StatefulWidget {
 class _PaySheetState extends State<_PaySheet> {
   final _repo = locator<BillingRepository>();
   final _form = GlobalKey<FormState>();
-  late Future<List<MobileOperator>> _ops = _repo.operators();
-  MobileOperator? _operator;
+  late Future<List<MobileOperator>> _ops;
+  List<MobileOperator> _loaded = const [];
+
+  /// Set only when the person taps a provider. The number's network wins again as soon as it changes.
+  String? _pickedRef;
   late String _mobile = session.profile?.phone ?? '';
   _PayStage _stage = _PayStage.form;
   bool _busy = false;
@@ -239,22 +245,74 @@ class _PaySheetState extends State<_PaySheet> {
   int _ticks = 0;
 
   @override
+  void initState() {
+    super.initState();
+    _loadOperators();
+  }
+
+  void _loadOperators() {
+    _ops = _repo.operators();
+    _ops.then((l) {
+      if (mounted) setState(() => _loaded = l);
+    }, onError: (_) {/* the builder shows the retry notice */});
+  }
+
+  @override
   void dispose() {
     _poll?.cancel();
     super.dispose();
   }
 
+  MobileNetwork? get _network => MalawiMobile.network(_mobile);
+
+  /// The provider in use: the one tapped, otherwise the one the number belongs to.
+  MobileOperator? get _operator {
+    if (_pickedRef != null) {
+      for (final o in _loaded) {
+        if (o.refId == _pickedRef) return o;
+      }
+    }
+    final n = _network;
+    if (n != null) {
+      for (final o in _loaded) {
+        if (o.network == n) return o;
+      }
+    }
+    return null;
+  }
+
+  /// The number belongs to one network but the other provider is selected.
+  String? get _mismatch {
+    final n = _network;
+    final o = _operator;
+    if (n == null || o == null || o.network == null || o.network == n) return null;
+    return 'This number belongs to ${n.label}. Choose ${n.label} to continue.';
+  }
+
+  bool get _canSend => Validators.normalizePhone(_mobile) != null && _operator != null && _mismatch == null;
+
+  void _onPhone(String v) {
+    final before = _network;
+    _mobile = v;
+    setState(() {
+      if (_network != null && _network != before) _pickedRef = null;
+      _error = null;
+    });
+  }
+
   Future<void> _start() async {
-    if (!(_form.currentState?.validate() ?? false) || _operator == null) {
-      if (_operator == null) setState(() => _error = 'Choose your mobile money provider.');
+    final op = _operator;
+    if (!(_form.currentState?.validate() ?? false) || op == null) {
+      if (op == null) setState(() => _error = 'Choose your mobile money provider.');
       return;
     }
+    if (_mismatch != null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final id = await _repo.charge(planId: widget.plan.id, operator: _operator!, mobile: Validators.normalizePhone(_mobile)!);
+      final id = await _repo.charge(planId: widget.plan.id, operator: op, mobile: Validators.normalizePhone(_mobile)!);
       _paymentId = id;
       if (!mounted) return;
       setState(() => _stage = _PayStage.waiting);
@@ -302,13 +360,14 @@ class _PaySheetState extends State<_PaySheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
+      padding: EdgeInsets.fromLTRB(Space.xl, Space.xxl + Space.lg, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
       child: SingleChildScrollView(
         child: switch (_stage) {
           _PayStage.form => Form(
               key: _form,
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Pay ${formatMwk(widget.plan.priceMwk)}', style: context.text.headlineSmall),
+                const SizedBox(height: Space.xs),
                 Text('${widget.plan.name} plan, ${widget.plan.days} days', style: context.text.bodyMedium?.copyWith(color: p.muted)),
                 const SizedBox(height: Space.xl),
                 FutureBuilder<List<MobileOperator>>(
@@ -317,39 +376,65 @@ class _PaySheetState extends State<_PaySheet> {
                     if (snap.connectionState != ConnectionState.done) return const Skeleton(height: 52);
                     if (snap.hasError || (snap.data ?? []).isEmpty) {
                       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const InlineNotice('Could not load mobile money providers. Check your connection.'),
+                        const InlineNotice('We could not load the mobile money providers. Check your connection and try again.'),
                         const SizedBox(height: Space.md),
-                        AppButton(label: 'Try again', variant: AppButtonVariant.outlined, expand: false, onPressed: () => setState(() => _ops = _repo.operators())),
+                        AppButton(label: 'Try again', variant: AppButtonVariant.outlined, expand: false, onPressed: () => setState(_loadOperators)),
                       ]);
                     }
-                    return Wrap(spacing: Space.sm, runSpacing: Space.sm, children: [
-                      for (final o in snap.data!)
-                        ChoiceChip(
-                          label: Text(o.name),
-                          selected: _operator?.refId == o.refId,
-                          onSelected: (_) => setState(() => _operator = o),
-                          selectedColor: p.primary,
-                          labelStyle: context.text.labelMedium?.copyWith(color: _operator?.refId == o.refId ? p.onPrimary : p.ink),
-                          showCheckmark: false,
-                          side: BorderSide(color: _operator?.refId == o.refId ? p.primary : p.border),
-                          shape: RoundedRectangleBorder(borderRadius: Radii.rSm),
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                    final ops = snap.data!;
+                    final current = _operator;
+                    final tiles = [
+                      for (final o in ops)
+                        _OperatorTile(
+                          label: o.name,
+                          selected: current?.refId == o.refId,
+                          onTap: () => setState(() {
+                            _pickedRef = o.refId;
+                            _error = null;
+                          }),
                         ),
-                    ]);
+                    ];
+                    // Providers share one line, each taking an equal part of the width.
+                    if (tiles.length <= 3) {
+                      return Row(children: [
+                        for (var i = 0; i < tiles.length; i++) ...[
+                          if (i > 0) const SizedBox(width: Space.sm),
+                          Expanded(child: tiles[i]),
+                        ],
+                      ]);
+                    }
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        for (var i = 0; i < tiles.length; i++) ...[
+                          if (i > 0) const SizedBox(width: Space.sm),
+                          SizedBox(width: 140, child: tiles[i]),
+                        ],
+                      ]),
+                    );
                   },
                 ),
                 const SizedBox(height: Space.lg),
                 AppTextField(
                   label: 'Mobile money number',
                   icon: AppIcons.phone,
-                  initialValue: _mobile,
+                  hint: '0999 123 456',
+                  helper: _network == null ? null : '${_network!.label} number',
+                  initialValue: MalawiMobile.format(_mobile),
                   keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.telephoneNumber],
+                  inputFormatters: const [MalawiPhoneFormatter()],
                   validator: Validators.phone,
-                  onChanged: (v) => _mobile = v,
+                  onChanged: _onPhone,
+                  onSubmitted: (_) {
+                    if (_canSend) _start();
+                  },
                 ),
+                if (_mismatch != null) ...[const SizedBox(height: Space.md), InlineNotice(_mismatch!)],
                 if (_error != null) ...[const SizedBox(height: Space.md), InlineNotice(_error!)],
                 const SizedBox(height: Space.xl),
-                AppButton(label: 'Send payment prompt', loading: _busy, onPressed: _start),
+                AppButton(label: 'Send payment prompt', loading: _busy, onPressed: _canSend ? _start : null),
                 const SizedBox(height: Space.sm),
                 AppButton(label: 'Cancel', variant: AppButtonVariant.text, onPressed: () => Navigator.of(context).pop(false)),
               ]),
@@ -387,6 +472,56 @@ class _PaySheetState extends State<_PaySheet> {
               AppButton(label: 'Close', variant: AppButtonVariant.text, onPressed: () => Navigator.of(context).pop(false)),
             ]),
         },
+      ),
+    );
+  }
+}
+
+/// One provider choice. Fills with the brand colour when selected.
+class _OperatorTile extends StatelessWidget {
+  const _OperatorTile({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: Radii.rSm,
+          onTap: () {
+            Haptic.tap();
+            onTap();
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? p.primary : Colors.transparent,
+              borderRadius: Radii.rSm,
+              border: Border.all(color: selected ? p.primary : p.border, width: selected ? 1.5 : 1),
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: context.text.labelMedium?.copyWith(color: selected ? p.onPrimary : p.ink),
+            ),
+          ),
+        ),
       ),
     );
   }

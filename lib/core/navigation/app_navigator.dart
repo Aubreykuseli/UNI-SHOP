@@ -14,6 +14,22 @@ abstract final class AppNavigator {
   static final GlobalKey<NavigatorState> key = GlobalKey<NavigatorState>();
   static final GlobalKey<ScaffoldMessengerState> messengerKey = GlobalKey<ScaffoldMessengerState>();
 
+  /// Tab positions in the home shell.
+  static const int tabHome = 0;
+  static const int tabBrowse = 1;
+  static const int tabMessages = 3;
+  static const int tabSellers = 4;
+
+  /// The home shell listens to this and switches tab. Each request is a new object so asking for
+  /// the same tab twice still fires.
+  static final ValueNotifier<TabRequest?> tabRequest = ValueNotifier<TabRequest?>(null);
+
+  /// Closes every page on top of the shell and shows the given tab.
+  static void goToTab(int tab) {
+    key.currentState?.popUntil((r) => r.isFirst);
+    tabRequest.value = TabRequest(tab);
+  }
+
   static bool _ready = false;
   static Map<String, dynamic>? _pending;
 
@@ -62,4 +78,10 @@ abstract final class AppNavigator {
     }
     if (page != null) nav.push(MaterialPageRoute<void>(builder: (_) => page!));
   }
+}
+
+/// One request to show a tab of the home shell.
+class TabRequest {
+  const TabRequest(this.tab);
+  final int tab;
 }

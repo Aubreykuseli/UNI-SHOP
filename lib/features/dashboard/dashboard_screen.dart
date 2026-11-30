@@ -30,6 +30,9 @@ import '../profile/presentation/verification_screen.dart';
 import '../../core/ui/listing_placeholder.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
+import '../../core/ui/net_image.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../core/config/app_config.dart';
 
 /// The seller dashboard: how listings are doing this period against the one before,
 /// the state of the account (plan, verification, reputation) and the shortcuts a seller needs.
@@ -124,7 +127,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ? StateMessage(
                     icon: AppIcons.store,
                     title: 'The dashboard is for sellers',
-                    message: 'Set up your seller profile to see views, contacts and how your listings perform. You keep your buyer access.',
+                    message: 'Set up your seller profile to see views, contact clicks and how your listings perform. You keep your buyer access.',
                     actionLabel: 'Become a seller',
                     onAction: () => _push(const RegistrationScreen(mode: WizardMode.sellerUpgrade)),
                   )
@@ -170,8 +173,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     final kpis = <_KpiData>[
       _KpiData('Views', AppIcons.eyeStat, n(cur, 'views'), n(prev, 'views')),
-      _KpiData('Visitors', AppIcons.user, n(cur, 'unique_viewers'), n(prev, 'unique_viewers')),
-      _KpiData('Contacts', AppIcons.message, n(cur, 'contacts'), n(prev, 'contacts')),
+      _KpiData('Unique viewers', AppIcons.user, n(cur, 'unique_viewers'), n(prev, 'unique_viewers')),
+      _KpiData('Contact clicks', AppIcons.message, n(cur, 'contacts'), n(prev, 'contacts')),
       _KpiData('Saved', AppIcons.heart, n(cur, 'favorites'), n(prev, 'favorites')),
       _KpiData('Chats started', AppIcons.send, n(cur, 'conversations'), n(prev, 'conversations')),
       _KpiData('Shares', AppIcons.share, n(cur, 'shares'), n(prev, 'shares')),
@@ -230,19 +233,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: Space.xs),
             Wrap(spacing: Space.lg, runSpacing: Space.xs, children: [
               _Legend(color: p.primary, label: 'Views'),
-              _Legend(color: Brand.orange, label: 'Contacts'),
+              _Legend(color: Brand.orange, label: 'Contact clicks'),
               _Legend(color: p.success, label: 'Saved'),
             ]),
             const SizedBox(height: Space.md),
             if (noActivity)
-              _Card(child: Text('No activity yet. Views, contacts and saves appear here as students open your listings.', style: context.text.bodyMedium?.copyWith(color: p.muted)))
+              _Card(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('No activity yet. Views, contact clicks and saves show up here as students open your listings.', style: context.text.bodyMedium?.copyWith(color: p.muted)),
+                  const SizedBox(height: Space.lg),
+                  AppButton(
+                    label: 'Share your shop',
+                    variant: AppButtonVariant.outlined,
+                    leading: AppIcon(AppIcons.share, size: 18, color: p.ink),
+                    onPressed: () => Share.share('${profile.displayName} on UNI-SHOP: ${AppConfig.profileBaseUrl}/${profile.id}'),
+                  ),
+                ]),
+              )
             else
               _Card(
                 child: LineChart(
                   labels: labels,
                   series: [
                     ChartSeries('Views', [for (final s in series) (s['views'] as num?) ?? 0], p.primary),
-                    ChartSeries('Contacts', [for (final s in series) (s['contacts'] as num?) ?? 0], Brand.orange),
+                    ChartSeries('Contact clicks', [for (final s in series) (s['contacts'] as num?) ?? 0], Brand.orange),
                     ChartSeries('Saved', [for (final s in series) (s['favorites'] as num?) ?? 0], p.success),
                   ],
                 ),
@@ -446,7 +460,7 @@ class _TopListing extends StatelessWidget {
     final price = l['price'] as num?;
     return Semantics(
       button: true,
-      label: '${l['title']}, ${countLabel(n('views'), 'view')}, ${countLabel(n('contacts'), 'contact')}',
+      label: '${l['title']}, ${countLabel(n('views'), 'view')}, ${countLabel(n('contacts'), 'contact click')}',
       excludeSemantics: true,
       child: InkWell(
         borderRadius: Radii.rMd,
@@ -463,7 +477,7 @@ class _TopListing extends StatelessWidget {
                 width: 56,
                 child: thumb == null
                     ? const ListingImagePlaceholder()
-                    : CachedNetworkImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
+                    : NetImage(imageUrl: repo.imageUrl(thumb), fit: BoxFit.cover, errorWidget: (_, __, ___) => const ListingImagePlaceholder()),
               ),
             ),
             const SizedBox(width: Space.md),
@@ -478,7 +492,7 @@ class _TopListing extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${formatCount(n('views'))} views  ·  ${formatCount(n('contacts'))} contacts  ·  ${formatCount(n('favorites'))} saved',
+                  '${formatCount(n('views'))} views  ·  ${formatCount(n('contacts'))} contact clicks  ·  ${formatCount(n('favorites'))} saved',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.text.bodySmall,

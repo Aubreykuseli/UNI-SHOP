@@ -39,6 +39,8 @@ class NotificationService {
   static void bindHandlers() {
     if (!_available) return;
     FirebaseMessaging.onMessage.listen((m) {
+      // Chat messages never raise an in-app alert. They arrive as a push (system tray) only.
+      if (m.data['type'] == 'message') return;
       final n = m.notification;
       AppNavigator.messengerKey.currentState
         ?..hideCurrentSnackBar()

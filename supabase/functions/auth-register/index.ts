@@ -6,6 +6,19 @@ const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const PHONE_RE = /^\+265[89][0-9]{8}$/;
 const NAME_RE = /^\p{L}[\p{L} .'\-]{1,59}$/u;
 
+const GENDERS = ["male", "female", "other", "prefer_not_to_say"];
+const MIN_AGE = 16;
+
+/** yyyy-MM-dd, a real date, in the past, and at least MIN_AGE years ago. */
+function dobOk(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false;
+  const limit = new Date();
+  limit.setUTCFullYear(limit.getUTCFullYear() - MIN_AGE);
+  return d.getUTCFullYear() >= 1900 && d.getTime() <= limit.getTime();
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return fail("method_not_allowed", 405);
@@ -23,6 +36,8 @@ Deno.serve(async (req) => {
     const collegeId = typeof b.collegeId === "string" ? b.collegeId : "";
     const campusId = typeof b.campusId === "string" ? b.campusId : "";
     const role = b.role;
+    const gender = typeof b.gender === "string" ? b.gender : "";
+    const dob = typeof b.dateOfBirth === "string" ? b.dateOfBirth : "";
     const bio = typeof b.bio === "string" && b.bio.trim() ? b.bio.trim() : null;
     const seller = (b.seller && typeof b.seller === "object") ? b.seller as Record<string, unknown> : null;
 
@@ -32,6 +47,8 @@ Deno.serve(async (req) => {
     if (!UUID_RE.test(collegeId) || !UUID_RE.test(campusId)) return fail("invalid_request");
     if (role !== "buyer" && role !== "seller") return fail("invalid_request");
     if (bio && bio.length > 300) return fail("invalid_request");
+    if (!GENDERS.includes(gender)) return fail("invalid_request");
+    if (!dobOk(dob)) return fail("invalid_request");
 
     let sellerCols: Record<string, unknown> = {};
     if (role === "seller") {
@@ -83,6 +100,8 @@ Deno.serve(async (req) => {
       username,
       full_name: fullName,
       phone,
+      gender,
+      date_of_birth: dob,
       bio,
       role,
       college_id: collegeId,

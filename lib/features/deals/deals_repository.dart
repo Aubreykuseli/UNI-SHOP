@@ -78,10 +78,13 @@ class DealsRepository {
     return rows.map((r) => ReviewableDeal.fromMap(Map<String, dynamic>.from(r as Map))).toList();
   }
 
-  /// Returns 'published', or 'held' when the review waits for a check before it shows.
-  Future<String> submitReview({required String dealId, required int rating, String? comment}) async {
+  /// Reviews are published right away.
+  /// A review needs no purchase. [dealId] is optional and only marks it as a verified purchase.
+  Future<String> submitReview({required String sellerId, String? dealId, String? listingId, required int rating, String? comment}) async {
     final res = await _client.rpc('submit_review', params: {
+      'p_seller': sellerId,
       'p_deal': dealId,
+      'p_listing': listingId,
       'p_rating': rating,
       'p_comment': (comment ?? '').trim().isEmpty ? null : comment!.trim(),
     });

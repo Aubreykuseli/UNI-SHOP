@@ -16,6 +16,7 @@ import '../home/presentation/top_bar_actions.dart';
 import 'chat_repository.dart';
 import 'chat_screen.dart';
 import '../../core/ui/app_scaffold.dart';
+import '../../core/navigation/app_navigator.dart';
 
 /// The Messages tab.
 class ConversationsScreen extends StatefulWidget {
@@ -34,7 +35,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   bool _error = false;
   bool _more = true;
   bool _loadingMore = false;
-  bool _offline = false;
   int _lastTick = 0;
 
   @override
@@ -81,7 +81,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           ..addAll(page);
         _more = page.length >= ChatRepository.pageSize;
         _loading = false;
-        _offline = false;
       });
     } catch (e, st) {
       final saved = cache.list(key);
@@ -92,7 +91,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             ..addAll(saved.map(Conversation.fromRpc));
           _more = false;
           _loading = false;
-          _offline = true;
         });
         return;
       }
@@ -136,18 +134,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             : _error
                 ? ScrollableCenter(child: StateMessage.loadFailed(what: 'messages', onRetry: _load))
                 : _items.isEmpty
-                    ? ScrollableCenter(child: StateMessage(icon: AppIcons.message, title: 'No conversations yet', message: 'Open a listing and tap Message to start talking to the seller.'))
+                    ? ScrollableCenter(child: StateMessage(icon: AppIcons.message, title: 'No conversations yet', message: 'Open a listing and tap Message to start talking to the seller.', actionLabel: 'Browse listings', onAction: () => AppNavigator.goToTab(AppNavigator.tabBrowse)))
                     : ListView.separated(
                         controller: _scroll,
-                        // A short notice sits above the list when the saved copy is shown.
                         physics: const AlwaysScrollableScrollPhysics(),
-                        itemCount: _items.length + (_loadingMore ? 1 : 0) + (_offline ? 1 : 0),
+                        itemCount: _items.length + (_loadingMore ? 1 : 0),
                         separatorBuilder: (_, __) => const Divider(indent: 80),
-                        itemBuilder: (_, raw) {
-                          if (_offline && raw == 0) {
-                            return const Padding(padding: EdgeInsets.all(Space.md), child: InlineNotice('You are offline. Showing saved conversations.', isError: false));
-                          }
-                          final i = _offline ? raw - 1 : raw;
+                        itemBuilder: (_, i) {
                           if (i >= _items.length) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6)));
                           final c = _items[i];
                           final mine = c.lastSenderId == _repo.myId;

@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/ui/layout.dart';
 import '../../core/ui/powered_by.dart';
+import '../../core/ui/sheets.dart';
 
 const String appVersion = '0.1.0';
 
 /// About UNI-SHOP: logo, one line about the app, version and the developer credit.
-Future<void> showAboutSheet(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showAboutSheet(BuildContext context) => showAppSheet<void>(
       context: context,
       builder: (_) => const SafeArea(child: AboutSheet()),
     );
