@@ -8,7 +8,7 @@ export default async function handler(req, res) {
     res.setHeader('allow', 'GET, HEAD');
     return res.end();
   }
-  const cfg = config(process.env);
+  const cfg = config(process.env, req);
   const name = req.query && req.query.name ? String(req.query.name) : '';
   try {
     const xml = name ? await renderSitemap(cfg, name) : await renderSitemapIndex(cfg);

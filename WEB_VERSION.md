@@ -90,7 +90,7 @@ One time setup in the Vercel project (Settings, Environment Variables, Productio
 | Name | Value |
 | --- | --- |
 | SUPABASE_SERVICE_KEY | service_role key from Supabase (Project Settings, API). Mark it Sensitive. Never put it in the app |
-| SITE_ORIGIN | https://uni-shop.app (use your .vercel.app address until the domain is attached) |
+| SITE_ORIGIN | https://uni-shop.app (optional: when it is not set, each deployment uses its own address, so a .vercel.app deployment works before the domain is attached) |
 | SUPABASE_URL | optional, defaults to your project |
 
 Then:

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 /// Client configuration. Only public values live here.
 /// The Supabase anon key is designed to be public; Row Level Security protects data.
 /// Every private key (PayChangu, Firebase service account, Geoapify, email provider,
@@ -37,17 +39,22 @@ abstract final class AppConfig {
 
   static const String developerFacebookUrl = 'https://web.facebook.com/aubreykuseli.1999';
 
-  /// Your public web address for shared links. Listing links look like <origin>/l/<id> and
-  /// profile links <origin>/p/<id>. Change it to your domain and complete deploy/app-links.
-  static const String shareOrigin = 'https://uni-shop.app';
+  /// The production web address. Phone apps use it for shared links and for matching opened links.
+  static const String productionOrigin = 'https://uni-shop.app';
+
+  /// Public web address for shared links. Listing links look like <origin>/l/<id> and profile links
+  /// <origin>/p/<id>. On the web it is the address the site is actually running on, so the .vercel.app
+  /// address works before the domain is attached. Phone apps use [productionOrigin].
+  static String get shareOrigin => kIsWeb ? Uri.base.origin : productionOrigin;
   static String get shareBaseUrl => '$shareOrigin/l';
   static String get profileBaseUrl => '$shareOrigin/p';
-  static String get shareHost => Uri.parse(shareOrigin).host;
+  /// Host of [productionOrigin]; opened https links are matched against it (phone apps only).
+  static String get shareHost => Uri.parse(productionOrigin).host;
   static const String appScheme = 'com.mtechsystems.unishop';
 
   /// Where the website's "Download for Android" button points. Put the signed release APK at this
   /// address (web/downloads/uni-shop.apk) or change it to wherever you host the file.
-  static const String androidApkUrl = '$shareOrigin/downloads/uni-shop.apk';
+  static String get androidApkUrl => '$shareOrigin/downloads/uni-shop.apk';
 
   static String get functionsUrl => '$supabaseUrl/functions/v1';
 

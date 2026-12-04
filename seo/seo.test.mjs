@@ -155,3 +155,13 @@ test('fetchShell reads the live index.html and checks its markers', async () => 
   globalThis.fetch = async () => new Response('<html></html>', { status: 200 });
   await assert.rejects(() => fetchShell(cfg, 9_000_000), /markers/);
 });
+
+test('origin: SITE_ORIGIN wins, otherwise the request host, otherwise the default', async () => {
+  const { originFromRequest } = await import('./lib.mjs');
+  const req = { headers: { 'x-forwarded-host': 'unishop-silk.vercel.app', 'x-forwarded-proto': 'https' } };
+  assert.equal(config({}, req).origin, 'https://unishop-silk.vercel.app');
+  assert.equal(config({ SITE_ORIGIN: 'https://uni-shop.app/' }, req).origin, 'https://uni-shop.app');
+  assert.equal(config({}, null).origin, 'https://uni-shop.app');
+  assert.equal(originFromRequest({ headers: { host: 'localhost:3000', 'x-forwarded-proto': 'http' } }), 'http://localhost:3000');
+  assert.equal(originFromRequest({ headers: { 'x-forwarded-host': 'evil.com/x"><script>' } }), '');
+});

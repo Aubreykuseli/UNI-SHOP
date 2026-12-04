@@ -1,15 +1,18 @@
 # Only the built website (build/web), the functions (api, seo), vercel.json and web/robots.txt are needed.
-android
-ios
-lib
-test
-supabase
-deploy
-scripts
-assets
-.dart_tool
-.idea
+# Every pattern starts with "/" so it only matches the project root. Without the slash, "assets" also
+# matched build/web/assets and removed AssetManifest.bin.json and FontManifest.json from the deployment,
+# which left the site stuck on the loading screen.
+/android
+/ios
+/lib
+/test
+/supabase
+/deploy
+/scripts
+/assets
+/.dart_tool
+/.idea
 *.iml
-pubspec.lock
-analysis_options.yaml
+/pubspec.lock
+/analysis_options.yaml
 node_modules

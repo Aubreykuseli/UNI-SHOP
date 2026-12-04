@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   }
   const query = req.query || {};
   const build = BUILDERS[String(query.kind || '')];
-  const cfg = config(process.env);
+  const cfg = config(process.env, req);
 
   let shell;
   try {

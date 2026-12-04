@@ -5,11 +5,30 @@ export const DEFAULT_ORIGIN = 'https://uni-shop.app';
 export const SITE_NAME = 'UNI-SHOP';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function config(env = {}) {
+const HOST_RE = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$/i;
+
+/**
+ * The address this deployment is served from, read from the request (Vercel sets x-forwarded-host).
+ * Only used when SITE_ORIGIN is not configured, so a .vercel.app deployment never reads its page
+ * shell from a domain that is not attached yet. Returns '' when the request has no usable host.
+ */
+export function originFromRequest(req) {
+  const h = (req && req.headers) || {};
+  const first = (v) => String(Array.isArray(v) ? v[0] : v || '').split(',')[0].trim();
+  const host = first(h['x-forwarded-host']) || first(h.host);
+  if (!host || !HOST_RE.test(host)) return '';
+  const proto = first(h['x-forwarded-proto']).toLowerCase();
+  const local = /^(localhost|127\.0\.0\.1)(:|$)/.test(host);
+  return `${proto === 'http' || (local && proto !== 'https') ? 'http' : 'https'}://${host}`;
+}
+
+/** SITE_ORIGIN wins. Without it the request's own address is used, then the production default. */
+export function config(env = {}, req = null) {
+  const origin = env.SITE_ORIGIN || originFromRequest(req) || DEFAULT_ORIGIN;
   return {
     supabaseUrl: (env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/+$/, ''),
     serviceKey: env.SUPABASE_SERVICE_KEY || '',
-    origin: (env.SITE_ORIGIN || DEFAULT_ORIGIN).replace(/\/+$/, ''),
+    origin: origin.replace(/\/+$/, ''),
   };
 }
 
