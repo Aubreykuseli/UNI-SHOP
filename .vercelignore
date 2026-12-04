@@ -1,18 +1,15 @@
-# Only the built website (build/web), the functions (api, seo), vercel.json and web/robots.txt are needed.
-# Every pattern starts with "/" so it only matches the project root. Without the slash, "assets" also
-# matched build/web/assets and removed AssetManifest.bin.json and FontManifest.json from the deployment,
-# which left the site stuck on the loading screen.
+# Vercel applies this file BEFORE the build runs, so never list anything the Flutter build needs:
+# lib, assets, web, scripts/vercel-build.sh, pubspec.yaml, pubspec.lock.
+# Every pattern starts with "/" so it only matches the project root. A pattern without the slash
+# (for example "assets") also matches build/web/assets and drops the app's asset manifests from the
+# deployment, which leaves the site stuck on the loading screen.
 /android
 /ios
-/lib
 /test
 /supabase
 /deploy
-/scripts
-/assets
 /.dart_tool
 /.idea
 *.iml
-/pubspec.lock
 /analysis_options.yaml
 node_modules
