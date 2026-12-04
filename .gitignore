@@ -1,6 +1,5 @@
 .dart_tool/
-build/*
-!build/web/
+build/
 .flutter-plugins
 .flutter-plugins-dependencies
 *.iml
