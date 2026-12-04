@@ -26,7 +26,9 @@ void main() {
     testWidgets('guest button opens browsing without an account', (tester) async {
       await tester.pumpWidget(testApp(const LoginScreen()));
       expect(session.guestMode, isFalse);
-      await tester.tap(find.text('Browse as guest'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Continue as guest'));
+      await tester.tap(find.text('Continue as guest'));
       await tester.pump();
       expect(session.guestMode, isTrue);
       expect(session.signedIn, isFalse);

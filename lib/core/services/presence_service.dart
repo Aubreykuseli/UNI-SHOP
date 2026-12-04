@@ -29,14 +29,9 @@ class PeerPresence {
 }
 
 String lastSeenLabel(DateTime t, DateTime now) {
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(t.year, t.month, t.day);
-  final diff = today.difference(day).inDays;
-  final time = clockTime(t);
-  if (diff <= 0) return 'last seen today at $time';
-  if (diff == 1) return 'last seen yesterday at $time';
-  final date = t.year == now.year ? '${t.day} ${shortDate(t).split(' ')[1]}' : shortDate(t);
-  return 'last seen $date at $time';
+  // Today at 09:05 reads as "last seen today at 09:05"; older days use the shared day-and-time wording.
+  final text = dayAtTime(t, now);
+  return 'last seen ${text.startsWith('Today') ? 'today${text.substring(5)}' : text.startsWith('Yesterday') ? 'yesterday${text.substring(9)}' : text}';
 }
 
 /// Online status and last seen, like WhatsApp: while the app is open you ping every 90 seconds, and the

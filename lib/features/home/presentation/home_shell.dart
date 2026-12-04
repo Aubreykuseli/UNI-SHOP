@@ -1,3 +1,4 @@
+import '../../../web/web_history.dart';
 import '../../../core/utils/formatters.dart';
 import 'package:flutter/material.dart';
 
@@ -54,6 +55,7 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     AppNavigator.tabRequest.addListener(_onTabRequest);
     AppNavigator.markReady();
+    WebHistory.instance.shellReady();
   }
 
   void _onTabRequest() {
@@ -61,11 +63,13 @@ class _HomeShellState extends State<HomeShell> {
     if (r == null || !mounted) return;
     if (_items[r.tab].$3 && !session.signedIn) return;
     setState(() => _index = r.tab);
+    WebHistory.instance.setTab(r.tab);
   }
 
   @override
   void dispose() {
     AppNavigator.tabRequest.removeListener(_onTabRequest);
+    WebHistory.instance.shellGone();
     super.dispose();
   }
 
@@ -112,6 +116,7 @@ class _HomeShellState extends State<HomeShell> {
       return;
     }
     setState(() => _index = i);
+    WebHistory.instance.setTab(i);
   }
 
   /// Post is an action, not a page: it opens the posting flow (or seller setup) straight away.
@@ -126,6 +131,7 @@ class _HomeShellState extends State<HomeShell> {
         _listingsEpoch++; // rebuilds the Browse tab so the new listing shows at the top
         _index = _browseIndex;
       });
+      WebHistory.instance.setTab(_browseIndex);
     }
   }
 

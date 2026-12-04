@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../../web/web_layout.dart';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
@@ -20,6 +22,7 @@ import '../data/top_seller.dart';
 import 'top_bar_actions.dart';
 import '../../../core/realtime/topic_bus.dart';
 import '../../posting/post_flow.dart';
+import '../../../core/ui/app_spinner.dart';
 
 /// The Sellers tab: everyone selling on UNI-SHOP, searchable and sortable. Open to guests.
 class SellersScreen extends StatefulWidget {
@@ -150,7 +153,7 @@ class _SellersScreenState extends State<SellersScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AppScaffold(
-      appBar: AppBar(title: Text('Sellers', style: context.text.titleLarge), centerTitle: false, actions: const [TopBarActions()]),
+      appBar: AppBar(title: Text('Sellers', style: context.text.titleLarge), centerTitle: false, actions: WebEmbed.embedded(context) ? null : const [TopBarActions()]),
       body: SafeArea(
         child: ContentWidth(
           maxWidth: 720,
@@ -253,7 +256,7 @@ class _SellersScreenState extends State<SellersScreen> {
               itemCount: _items.length + (_loadingMore ? 1 : 0),
               separatorBuilder: (_, __) => const SizedBox(height: Space.md),
               itemBuilder: (context, i) {
-                if (i >= _items.length) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6)));
+                if (i >= _items.length) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: AppSpinner()));
                 return _SellerRow(seller: _items[i]);
               },
             ),

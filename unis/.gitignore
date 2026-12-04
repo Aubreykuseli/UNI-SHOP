@@ -1,0 +1,15 @@
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+google-services.json
+GoogleService-Info.plist
+key.properties
+*.jks
+
+# Secrets
+scripts/secrets.env
+scripts/.secrets.final.env
+scripts/firebase-service-account.json

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../../core/ui/web_back.dart';
 
 import '../../../core/di/service_locator.dart';
 import '../../../core/theme/tokens.dart';
@@ -50,11 +51,8 @@ class _VerificationScreenState extends State<VerificationScreen> {
     final p = context.palette;
     return AppScaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: AppIcon(AppIcons.arrowLeft, color: p.ink),
-        ),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: CenteredScroll(

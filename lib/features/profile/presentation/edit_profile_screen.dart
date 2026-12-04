@@ -1,6 +1,9 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../../core/ui/web_back.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/di/service_locator.dart';
@@ -28,6 +31,8 @@ import '../../auth/presentation/registration/registration_controller.dart';
 import '../../auth/presentation/registration/verification_panel.dart';
 import '../../auth/presentation/registration/wizard_steps.dart';
 import '../../../core/ui/sheets.dart';
+import '../../../core/ui/app_spinner.dart';
+import '../../../core/utils/text_case.dart';
 
 /// Edit your own profile and privacy settings.
 class EditProfileScreen extends StatefulWidget {
@@ -75,6 +80,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
   late bool _allowRecs = _profile.allowRecommendations;
   Uint8List? _avatar;
   Uint8List? _cover;
+
+  /// The saved photo was removed on this screen (the screen keeps the profile it opened with).
+  bool _avatarRemoved = false;
+  bool _coverRemoved = false;
   final Set<String> _flags = {};
   bool _busy = false;
   bool _picking = false;
@@ -113,25 +122,89 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
 
   void _flag(String k, bool f) => setState(() => f ? _flags.add(k) : _flags.remove(k));
 
+  /// True when there is a photo to remove: a new one chosen on this screen or a saved one.
+  bool _hasPhoto({required bool cover}) => cover
+      ? (_cover != null || (_profile.coverPath != null && !_coverRemoved))
+      : (_avatar != null || (_profile.avatarPath != null && !_avatarRemoved));
+
   Future<void> _pick({required bool cover}) async {
-    final source = await showAppSheet<ImageSource>(
+    final hasPhoto = _hasPhoto(cover: cover);
+    final choice = await showAppSheet<String>(
       context: context,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: AppIcon(AppIcons.camera, color: c.palette.ink), title: Text('Take a photo', style: c.text.titleMedium), onTap: () => Navigator.pop(c, ImageSource.camera)),
-          ListTile(leading: AppIcon(AppIcons.image, color: c.palette.ink), title: Text('Choose from gallery', style: c.text.titleMedium), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+          Padding(padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.md), child: SheetHeading(icon: AppIcons.camera, title: cover ? 'Cover photo' : 'Profile photo')),
+          ListTile(leading: AppIcon(AppIcons.camera, color: c.palette.ink), title: Text('Take a photo', style: c.text.titleMedium), onTap: () => Navigator.pop(c, 'camera')),
+          ListTile(leading: AppIcon(AppIcons.image, color: c.palette.ink), title: Text('Choose from gallery', style: c.text.titleMedium), onTap: () => Navigator.pop(c, 'gallery')),
+          if (hasPhoto)
+            ListTile(
+              leading: AppIcon(AppIcons.trash, color: c.palette.error),
+              title: Text(cover ? 'Remove cover photo' : 'Remove profile photo', style: c.text.titleMedium?.copyWith(color: c.palette.error)),
+              onTap: () => Navigator.pop(c, 'remove'),
+            ),
         ]),
       ),
     );
-    if (source == null) return;
+    if (choice == null) return;
+    if (choice == 'remove') {
+      await _removePhoto(cover: cover);
+      return;
+    }
+    final source = choice == 'camera' ? ImageSource.camera : ImageSource.gallery;
     setState(() => _picking = true);
     try {
       final bytes = cover
-          ? await ImagePipeline.pick(source, maxEdge: 1280, targetBytes: 200 * 1024)
-          : await ImagePipeline.pick(source, maxEdge: 512, targetBytes: 90 * 1024, camera: CameraDevice.front);
-      if (bytes != null && mounted) setState(() => cover ? _cover = bytes : _avatar = bytes);
+          ? await ImagePipeline.pick(source)
+          : await ImagePipeline.pick(source, camera: CameraDevice.front);
+      if (bytes != null && mounted) {
+        setState(() {
+          if (cover) {
+            _cover = bytes;
+            _coverRemoved = false;
+          } else {
+            _avatar = bytes;
+            _avatarRemoved = false;
+          }
+        });
+      }
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  /// Removes the photo. One that was only chosen on this screen is just dropped; a saved one is removed on the
+  /// server right away (the profile then shows initials, or the plain cover colour).
+  Future<void> _removePhoto({required bool cover}) async {
+    final saved = cover ? (_profile.coverPath != null && !_coverRemoved) : (_profile.avatarPath != null && !_avatarRemoved);
+    if (!saved) {
+      setState(() => cover ? _cover = null : _avatar = null);
+      return;
+    }
+    setState(() => _picking = true);
+    try {
+      if (cover) {
+        await _repo.removeCover();
+      } else {
+        await _repo.removeAvatar();
+      }
+      await session.refreshProfile();
+      if (!mounted) return;
+      Haptic.success();
+      setState(() {
+        if (cover) {
+          _cover = null;
+          _coverRemoved = true;
+        } else {
+          _avatar = null;
+          _avatarRemoved = true;
+        }
+      });
+      showAppSnack(context, cover ? 'Cover photo removed.' : 'Profile photo removed.');
+    } catch (e, st) {
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+      reportError(e, st, where: 'remove_photo');
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -162,7 +235,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
       }
       final seller = _c.role == AppRole.seller;
       await _repo.updateMine({
-        'full_name': _name.trim(),
+        'full_name': properName(_name),
         'username': username,
         'phone': Validators.normalizePhone(_phone) ?? _phone,
         'gender': _gender!.wire,
@@ -193,7 +266,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
       await session.refreshProfile();
       if (!mounted) return;
       Haptic.success();
-      Navigator.of(context).pop();
+      // Stay on this screen: the saved photos now come from the server copy.
+      setState(() {
+        if (_avatar != null) _avatar = null;
+        if (_cover != null) _cover = null;
+        _error = null;
+      });
       showAppSnack(context, verifyFailed ? 'Profile updated, but your verification photos could not be uploaded. Try again from your profile.' : emailChanged ? 'Profile updated. Check $newEmail to confirm your new email.' : 'Profile updated.');
     } catch (e, st) {
       Haptic.error();
@@ -225,7 +303,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
               label: 'Try again',
               variant: AppButtonVariant.outlined,
               expand: false,
-              onPressed: () => setState(() => _colleges = locator<CatalogRepository>().colleges(refresh: true)),
+              onPressed: () => setState(() { _colleges = locator<CatalogRepository>().colleges(refresh: true); }),
             ),
           ]);
         }
@@ -255,7 +333,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
             enabled: _college != null,
             emptyError: _college == null ? 'Choose a university first.' : 'Choose your campus.',
             onOpen: (ctx) => showSearchSheet<Campus>(ctx, title: 'Campus', items: _college!.campuses, labelOf: (x) => x.name, subtitleOf: (x) => x.city, selected: _campus),
-            onSelected: (x) => setState(() => _campus = x),
+            onSelected: (x) => setState(() { _campus = x; }),
           ),
         ]);
       },
@@ -266,11 +344,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
   /// Each has a camera button to change it.
   Widget _header(BuildContext context) {
     final p = context.palette;
-    final coverUrl = _repo.avatarUrl(_profile.coverPath);
+    final coverUrl = _coverRemoved ? null : _repo.avatarUrl(_profile.coverPath);
     const avatarSize = 88.0;
     const overhang = 48.0;
     return LayoutBuilder(builder: (context, box) {
-      final coverH = box.maxWidth / 2.6;
+      // Same height rule as the public profile: on the website it stops growing at 170.
+      final coverH = kIsWeb ? math.min(box.maxWidth / 2.6, 170.0) : box.maxWidth / 2.6;
       return SizedBox(
         width: double.infinity,
         height: coverH + overhang,
@@ -303,7 +382,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
                   top: 0,
                   child: Container(
                     decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: p.bg, width: 4)),
-                    child: UserAvatar(name: _name, path: _profile.avatarPath, bytes: _avatar, size: avatarSize),
+                    child: UserAvatar(name: _name, path: _avatarRemoved ? null : _profile.avatarPath, bytes: _avatar, size: avatarSize),
                   ),
                 ),
                 Positioned(
@@ -322,8 +401,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
   Widget _tab(int i, List<Widget> children) {
     return Offstage(
       offstage: _tabs.index != i,
-      child: ContentWidth(
-        maxWidth: 560,
+      // Full width, lined up with the photo at the top, so the fields fill the page on the website too.
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
         child: Form(
           key: _formKeys[i],
           child: Padding(
@@ -514,10 +594,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    // On the website the button sits at the end of the page instead of pinned to the bottom of the window.
+    final saveBar = Container(
+            decoration: BoxDecoration(color: p.bg, border: kIsWeb ? null : Border(top: BorderSide(color: p.border))),
+            padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.md),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (_error != null) ...[InlineNotice(_error!), const SizedBox(height: Space.md)],
+                AppButton(label: 'Save changes', loading: _busy, onPressed: (_flags.isNotEmpty || _c.hasFlags) ? null : _save),
+              ]),
+            ),
+          );
     return AppScaffold(
       appBar: AppBar(
         title: Text('Edit profile', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: _busy ? null : () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBackTo(context, label: 'Back to profile', onPressed: _busy ? null : () => Navigator.of(context).pop()),
       ),
       body: SafeArea(
         top: false,
@@ -553,21 +646,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> with SingleTicker
                     _privacyTab(),
                   ]),
                 ),
+                if (kIsWeb) SliverToBoxAdapter(child: saveBar),
               ],
             ),
           ),
-          Container(
-            decoration: BoxDecoration(color: p.bg, border: Border(top: BorderSide(color: p.border))),
-            padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.md),
-            child: ContentWidth(
-              maxWidth: 560,
-              padding: EdgeInsets.zero,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                if (_error != null) ...[InlineNotice(_error!), const SizedBox(height: Space.md)],
-                AppButton(label: 'Save changes', loading: _busy, onPressed: (_flags.isNotEmpty || _c.hasFlags) ? null : _save),
-              ]),
-            ),
-          ),
+          if (!kIsWeb) saveBar,
         ]),
       ),
     );
@@ -624,7 +707,7 @@ class _CameraButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(shape: BoxShape.circle, color: p.surface, border: Border.all(color: p.border)),
           child: busy
-              ? SizedBox(width: size * 0.45, height: size * 0.45, child: const CircularProgressIndicator(strokeWidth: 2))
+              ? AppSpinner(size: size * 0.45)
               : AppIcon(AppIcons.camera, size: size * 0.5, color: p.ink),
         ),
       ),

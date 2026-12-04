@@ -1,19 +1,15 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 
 /// Every picture from the network goes through this widget (profile photos, covers, listing photos,
-/// chat photos). It behaves like [CachedNetworkImage] and adds what that widget lacks:
-///  * when a picture fails to load (a dropped connection on mobile data, a half-downloaded file) it throws
-///    the bad copy away and tries again, up to three times, instead of leaving an empty or black box;
-///  * once the retries are used up it shows [errorWidget], and tapping nothing is needed: the next time the
-///    screen is rebuilt it tries again from scratch.
+/// chat photos). Pictures are shown exactly as they were uploaded:
+///  * no disk cache and no resizing or shrinking on the way in (a plain network image);
+///  * a picture that fails to load is simply requested again (up to three times, a moment apart)
+///    while the placeholder stays on screen, then [errorWidget] is shown.
 class NetImage extends StatefulWidget {
   const NetImage({
     super.key,
     required this.imageUrl,
     this.fit,
-    this.cacheKey,
-    this.memCacheWidth,
     this.fadeInDuration = const Duration(milliseconds: 180),
     this.placeholder,
     this.errorWidget,
@@ -21,8 +17,6 @@ class NetImage extends StatefulWidget {
 
   final String imageUrl;
   final BoxFit? fit;
-  final String? cacheKey;
-  final int? memCacheWidth;
   final Duration fadeInDuration;
   final Widget Function(BuildContext, String)? placeholder;
   final Widget Function(BuildContext, String, Object)? errorWidget;
@@ -32,47 +26,52 @@ class NetImage extends StatefulWidget {
 }
 
 class _NetImageState extends State<NetImage> {
-  static const _maxRetries = 3;
+  static const _retries = 3;
+
   int _attempt = 0;
-  bool _retrying = false;
+  bool _scheduled = false;
 
   @override
   void didUpdateWidget(NetImage old) {
     super.didUpdateWidget(old);
-    if (old.imageUrl != widget.imageUrl || old.cacheKey != widget.cacheKey) {
+    if (old.imageUrl != widget.imageUrl) {
       _attempt = 0;
-      _retrying = false;
+      _scheduled = false;
     }
   }
 
-  Future<void> _retry() async {
-    if (_retrying || _attempt >= _maxRetries) return;
-    _retrying = true;
-    try {
-      await CachedNetworkImage.evictFromCache(widget.imageUrl, cacheKey: widget.cacheKey);
-    } catch (_) {}
-    await Future<void>.delayed(Duration(milliseconds: 600 * (_attempt + 1)));
-    if (!mounted) return;
-    setState(() {
-      _attempt++;
-      _retrying = false;
+  void _scheduleRetry() {
+    if (_scheduled || _attempt >= _retries) return;
+    _scheduled = true;
+    Future<void>.delayed(Duration(milliseconds: 500 * (_attempt + 1)), () {
+      if (!mounted) return;
+      setState(() {
+        _attempt++;
+        _scheduled = false;
+      });
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return CachedNetworkImage(
-      key: ValueKey('${widget.imageUrl}#$_attempt'),
-      imageUrl: widget.imageUrl,
-      cacheKey: widget.cacheKey,
+    final url = widget.imageUrl;
+    return Image.network(
+      url,
+      key: ValueKey('$url#$_attempt'),
       fit: widget.fit,
-      memCacheWidth: widget.memCacheWidth,
-      fadeInDuration: widget.fadeInDuration,
-      placeholder: widget.placeholder,
-      errorWidget: (context, url, error) {
-        if (_attempt < _maxRetries) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _retry());
-          // Keep showing the placeholder while the retry is pending, not the error picture.
+      gaplessPlayback: false,
+      frameBuilder: (context, child, frame, sync) {
+        if (frame == null) return widget.placeholder?.call(context, url) ?? const SizedBox.expand();
+        if (sync || widget.fadeInDuration == Duration.zero) return child;
+        return AnimatedOpacity(opacity: 1, duration: widget.fadeInDuration, child: child);
+      },
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        return widget.placeholder?.call(context, url) ?? const SizedBox.expand();
+      },
+      errorBuilder: (context, error, stack) {
+        if (_attempt < _retries) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleRetry());
           return widget.placeholder?.call(context, url) ?? const SizedBox.expand();
         }
         return widget.errorWidget?.call(context, url, error) ?? const SizedBox.expand();

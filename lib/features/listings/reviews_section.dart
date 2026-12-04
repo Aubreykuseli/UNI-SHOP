@@ -16,6 +16,8 @@ import '../home/data/listings_repository.dart';
 import '../profile/presentation/public_profile_screen.dart';
 import '../../core/realtime/topic_bus.dart';
 import '../../core/ui/sheets.dart';
+import '../../core/ui/app_spinner.dart';
+import '../auth/presentation/registration/user_avatar.dart';
 
 class ReviewsSection extends StatefulWidget {
   const ReviewsSection({super.key, required this.detail, required this.onChanged});
@@ -32,7 +34,9 @@ class _ReviewsSectionState extends State<ReviewsSection> {
   bool _loading = true;
   bool _error = false;
   bool _more = false;
-  bool _loadingMore = false;
+
+  /// How many reviews the card shows before "View more reviews" opens the full list.
+  static const _preview = 3;
 
   late final LiveSubscription _live;
 
@@ -41,7 +45,7 @@ class _ReviewsSectionState extends State<ReviewsSection> {
     super.initState();
     _load();
     _live = liveRefresh({Topic.reviews}, () async {
-      if (mounted && _items.length <= 5) await _load(silent: true);
+      if (mounted) await _load(silent: true);
     });
   }
 
@@ -65,26 +69,11 @@ class _ReviewsSectionState extends State<ReviewsSection> {
         _items
           ..clear()
           ..addAll(page);
-        _more = page.length >= 5;
+        _more = page.length > _preview;
         _loading = false;
       });
     } catch (_) {
       if (mounted && !silent) setState(() => (_loading = false, _error = true));
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_items.isEmpty) return;
-    setState(() => _loadingMore = true);
-    try {
-      final page = await _repo.reviews(widget.detail.sellerId, after: _items.last.createdAt, limit: 10);
-      if (!mounted) return;
-      setState(() {
-        _items.addAll(page);
-        _more = page.length >= 10;
-      });
-    } catch (_) {/* keep list */} finally {
-      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -117,40 +106,183 @@ class _ReviewsSectionState extends State<ReviewsSection> {
           ]),
         const SizedBox(height: Space.md),
         if (_loading)
-          const Center(child: Padding(padding: EdgeInsets.all(Space.lg), child: CircularProgressIndicator(strokeWidth: 2.6)))
+          const Center(child: Padding(padding: EdgeInsets.all(Space.lg), child: AppSpinner()))
         else if (_error)
           Row(children: [Expanded(child: Text('We could not load reviews.', style: context.text.bodyMedium)), TextButton(onPressed: _load, child: const Text('Try again'))])
         else if (_items.isEmpty)
           Text('No reviews yet.', style: context.text.bodyMedium?.copyWith(color: p.muted))
         else ...[
-          for (final r in _items)
-            Container(
-              margin: const EdgeInsets.only(bottom: Space.md),
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                InkWell(
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PublicProfileScreen(userId: r.reviewerId))),
-                  child: Row(children: [
-                    Flexible(child: Text(r.name, overflow: TextOverflow.ellipsis, style: context.text.titleMedium)),
-                    const SizedBox(width: Space.sm),
-                    VerifiedBadge(verified: r.verified, compact: true),
-                    const Spacer(),
-                    Text(timeAgo(r.createdAt), style: context.text.bodySmall),
-                  ]),
-                ),
-                if (r.verifiedPurchase)
-                  Padding(padding: const EdgeInsets.only(bottom: 2), child: Text('Verified purchase', style: context.text.labelMedium?.copyWith(color: p.success))),
-                Semantics(
-                  label: '${r.rating} out of 5 stars',
-                  child: Row(children: [for (var i = 1; i <= 5; i++) AppIcon(AppIcons.star, size: 16, color: i <= r.rating ? Brand.orange : p.border, filled: i <= r.rating)]),
-                ),
-                if ((r.comment ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: Space.sm), child: Text(r.comment!, style: context.text.bodyMedium)),
-              ]),
+          for (final r in _items.take(_preview)) _ReviewCard(r),
+          if (_more || d.ratingCount > _preview)
+            AppButton(
+              label: 'View more reviews',
+              variant: AppButtonVariant.outlined,
+              onPressed: () => showAppSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => _AllReviewsModal(sellerId: d.sellerId, sellerName: d.sellerName, ratingAvg: d.ratingAvg, ratingCount: d.ratingCount),
+              ),
             ),
-          if (_more) AppButton(label: 'Show more', variant: AppButtonVariant.outlined, loading: _loadingMore, onPressed: _loadMore),
         ],
       ],
+    );
+  }
+}
+
+/// One review: reviewer, time, stars and comment.
+class _ReviewCard extends StatelessWidget {
+  const _ReviewCard(this.r);
+  final ReviewItem r;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      margin: const EdgeInsets.only(bottom: Space.md),
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        InkWell(
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PublicProfileScreen(userId: r.reviewerId))),
+          child: Row(children: [
+            UserAvatar(name: r.name, path: r.avatarPath, size: 40),
+            const SizedBox(width: Space.md),
+            Flexible(child: Text(r.name, overflow: TextOverflow.ellipsis, style: context.text.titleMedium)),
+            const SizedBox(width: Space.sm),
+            VerifiedBadge(verified: r.verified, compact: true),
+            const Spacer(),
+            Text(timeAgo(r.createdAt), style: context.text.bodySmall),
+          ]),
+        ),
+        const SizedBox(height: Space.xs),
+        if (r.verifiedPurchase)
+          Padding(padding: const EdgeInsets.only(bottom: 2), child: Text('Verified purchase', style: context.text.labelMedium?.copyWith(color: p.success))),
+        Semantics(
+          label: '${r.rating} out of 5 stars',
+          child: Row(children: [for (var i = 1; i <= 5; i++) AppIcon(AppIcons.star, size: 16, color: i <= r.rating ? Brand.orange : p.border, filled: i <= r.rating)]),
+        ),
+        if ((r.comment ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: Space.sm), child: Text(r.comment!, style: context.text.bodyMedium)),
+      ]),
+    );
+  }
+}
+
+/// Every review for the seller in a scrollable modal (dialog on the website, sheet on phones).
+/// Older reviews load as the list is scrolled to the end.
+class _AllReviewsModal extends StatefulWidget {
+  const _AllReviewsModal({required this.sellerId, required this.sellerName, required this.ratingAvg, required this.ratingCount});
+  final String sellerId;
+  final String sellerName;
+  final double ratingAvg;
+  final int ratingCount;
+
+  @override
+  State<_AllReviewsModal> createState() => _AllReviewsModalState();
+}
+
+class _AllReviewsModalState extends State<_AllReviewsModal> {
+  static const _page = 15;
+  final _repo = locator<ListingsRepository>();
+  final _scroll = ScrollController();
+  final List<ReviewItem> _items = [];
+  bool _loading = true;
+  bool _error = false;
+  bool _more = false;
+  bool _loadingMore = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_more && !_loadingMore && _scroll.hasClients && _scroll.position.extentAfter < 240) _loadMore();
+    });
+    _first();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _first() async {
+    setState(() {
+      _loading = true;
+      _error = false;
+    });
+    try {
+      final page = await _repo.reviews(widget.sellerId, limit: _page);
+      if (!mounted) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(page);
+        _more = page.length >= _page;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => (_loading = false, _error = true));
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_items.isEmpty) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _repo.reviews(widget.sellerId, after: _items.last.createdAt, limit: _page);
+      if (!mounted) return;
+      setState(() {
+        _items.addAll(page);
+        _more = page.length >= _page;
+      });
+    } catch (_) {/* keep what is loaded */} finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.75;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SheetHeading(icon: AppIcons.star, title: 'Reviews for ${widget.sellerName}'),
+          if (widget.ratingCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.sm),
+              child: Row(children: [
+                AppIcon(AppIcons.star, size: 18, color: Brand.orange, filled: true),
+                const SizedBox(width: Space.xs),
+                Text('${widget.ratingAvg.toStringAsFixed(1)}  (${widget.ratingCount})', style: context.text.titleMedium),
+              ]),
+            ),
+          const SizedBox(height: Space.md),
+          Flexible(
+            child: _loading
+                ? const Center(child: Padding(padding: EdgeInsets.all(Space.xl), child: AppSpinner()))
+                : _error
+                    ? Row(children: [Expanded(child: Text('We could not load reviews.', style: context.text.bodyMedium)), TextButton(onPressed: _first, child: const Text('Try again'))])
+                    : _items.isEmpty
+                        ? Text('No reviews yet.', style: context.text.bodyMedium?.copyWith(color: p.muted))
+                        : Scrollbar(
+                            controller: _scroll,
+                            thumbVisibility: true,
+                            child: ListView(
+                              controller: _scroll,
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.only(right: Space.sm),
+                              children: [
+                                for (final r in _items) _ReviewCard(r),
+                                if (_loadingMore) const Padding(padding: EdgeInsets.all(Space.md), child: Center(child: AppSpinner())),
+                              ],
+                            ),
+                          ),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -209,7 +341,7 @@ class _ReviewFormState extends State<_ReviewForm> {
       padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Review ${widget.sellerName}', style: context.text.headlineSmall),
+          SheetHeading(icon: AppIcons.star, title: 'Review ${widget.sellerName}'),
           const SizedBox(height: Space.lg),
           Row(children: [
             for (var i = 1; i <= 5; i++)

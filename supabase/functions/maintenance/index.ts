@@ -1,6 +1,6 @@
 import { admin, fail, json, safeEqual } from "../_shared/util.ts";
 import { captureError } from "../_shared/sentry.ts";
-import { notificationEmail, sendEmail } from "../_shared/email.ts";
+import { emailConfigured, notificationEmail, sendEmail } from "../_shared/email.ts";
 
 // Hourly job: expire plans, queue reminders, expire stale charges, delete orphaned photos, send billing emails.
 // Invoke with the service role key as the bearer token (Supabase Cron does this).
@@ -23,7 +23,8 @@ Deno.serve(async (req) => {
     }
     // Billing and reminder emails for notifications created since the last run.
     let emailed = 0;
-    const { data: pending } = await db.rpc("pending_billing_emails");
+    // Skipped (and left queued) until the Gmail secrets are set.
+    const { data: pending } = emailConfigured() ? await db.rpc("pending_billing_emails") : { data: null };
     const sent: string[] = [];
     for (const row of (pending as { id: string; email: string; title: string; body: string | null }[] | null) ?? []) {
       try {

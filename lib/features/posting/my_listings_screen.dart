@@ -1,5 +1,6 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
+import '../dashboard/dashboard_screen.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/services/offline_cache.dart';
@@ -105,13 +106,12 @@ class _MyListingsState extends State<MyListingsScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Delete this listing?', style: c.text.headlineSmall),
-                  const SizedBox(height: Space.sm),
-                  Text('"${l.title}" and its photos will be removed. This cannot be undone.', style: c.text.bodyLarge?.copyWith(color: c.palette.muted)),
+                  SheetHeading(icon: AppIcons.trash, title: 'Delete this listing?', message: '"${l.title}" and its photos will be removed. This cannot be undone.'),
                   const SizedBox(height: Space.xl),
-                  AppButton(label: 'Delete', onPressed: () => Navigator.pop(c, true)),
-                  const SizedBox(height: Space.md),
-                  AppButton(label: 'Keep it', variant: AppButtonVariant.outlined, onPressed: () => Navigator.pop(c, false)),
+                  SheetActions(
+                    primary: AppButton(label: 'Delete', onPressed: () => Navigator.pop(c, true)),
+                    secondary: AppButton(label: 'Keep it', variant: AppButtonVariant.outlined, onPressed: () => Navigator.pop(c, false)),
+                  ),
                 ]),
               ),
             ),
@@ -139,7 +139,8 @@ class _MyListingsState extends State<MyListingsScreen> {
       appBar: AppBar(
         title: Text('My listings', style: context.text.titleLarge),
         centerTitle: false,
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBackTo(context, label: 'Back to dashboard', onPressed: () => backToPage<DashboardScreen>(context, () => const DashboardScreen())),
         actions: [
           IconButton(
             tooltip: 'Analytics',
@@ -233,7 +234,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final repo = locator<ListingsRepository>();
-    final thumb = listing.thumbPaths.isEmpty ? null : listing.thumbPaths.first;
+    final thumb = listing.imagePaths.isNotEmpty ? listing.imagePaths.first : (listing.thumbPaths.isEmpty ? null : listing.thumbPaths.first);
     final status = listing.status ?? 'active';
     final disabled = status == 'active' && hidden;
     final (label, color) = disabled

@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import '../../core/utils/formatters.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
+import '../dashboard/dashboard_screen.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
@@ -43,7 +44,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     super.initState();
     _load();
     // Near real-time: refresh while the screen is open.
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load(silent: true));
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load(silent: true));
     _live = liveRefresh({Topic.listings, Topic.deals}, () => _load(silent: true));
   }
 
@@ -93,7 +94,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     return AppScaffold(
       appBar: AppBar(
         title: Text('Analytics', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBackTo(context, label: 'Back to dashboard', onPressed: () => backToPage<DashboardScreen>(context, () => const DashboardScreen())),
       ),
       body: SafeArea(
         child: RefreshIndicator(

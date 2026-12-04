@@ -234,8 +234,49 @@ class ChatRepository {
     );
   }
 
+  /// Deletes one of my own messages (text, photo, voice note or document) for everyone.
+  Future<void> deleteMessage(String messageId) async {
+    final res = await _client.rpc('delete_message', params: {'p_id': messageId});
+    // The database cannot delete files itself; remove them through the Storage API. A failure here must not
+    // undo the delete: the message is already gone.
+    final paths = res is List ? res.whereType<String>().toList() : const <String>[];
+    if (paths.isNotEmpty) {
+      try {
+        await _client.storage.from('chat').remove(paths);
+      } catch (_) {/* the file is orphaned at worst */}
+    }
+  }
+
+  /// "Delete chat": removes the whole conversation from my list and history. The other person keeps theirs.
+  Future<void> deleteChat(String conversationId) async {
+    final at = await _client.rpc('clear_chat', params: {'p_conv': conversationId});
+    _cleared[conversationId] = at is String ? DateTime.parse(at).toUtc() : DateTime.now().toUtc();
+    final c = _cache;
+    if (c != null) {
+      c.put(c.userKey('chat:$conversationId'), const []);
+      c.put(c.userKey('conversations'), [for (final x in (c.list(c.userKey('conversations')) ?? const []).where((r) => r['id'] != conversationId)) x]);
+    }
+  }
+
+  final Map<String, DateTime?> _cleared = {};
+
+  /// When I last deleted this chat, or null. Messages from before that are never shown to me again.
+  Future<DateTime?> _clearedAt(String conversationId) async {
+    if (_cleared.containsKey(conversationId)) return _cleared[conversationId];
+    try {
+      final r = await _client.from('conversation_clears').select('cleared_at').eq('conversation_id', conversationId).eq('user_id', myId).maybeSingle();
+      final at = r == null ? null : DateTime.parse(r['cleared_at'] as String).toUtc();
+      _cleared[conversationId] = at;
+      return at;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<ChatMessage>> messages(String conversationId, {ChatMessage? before}) async {
     var q = _client.from('messages').select().eq('conversation_id', conversationId);
+    final clearedAt = await _clearedAt(conversationId);
+    if (clearedAt != null) q = q.gt('created_at', clearedAt.toIso8601String());
     if (before != null) {
       final ts = before.createdAt.toUtc().toIso8601String();
       q = q.or('created_at.lt.$ts,and(created_at.eq.$ts,id.lt.${before.id})');
@@ -321,6 +362,14 @@ class ChatRepository {
 
   /// Marks everything waiting for me as delivered (my app is open, so it has reached me).
   Future<void> markAllDelivered() => _client.rpc('mark_all_delivered');
+
+  /// The signed address for [path] if one is already known and still valid, else null. Lets a photo bubble
+  /// show at once on a rebuild instead of waiting a frame for a future that is already finished.
+  String? signedUrlIfFresh(String path) {
+    final cached = _signed[path];
+    if (cached != null && DateTime.now().isBefore(_signedUntil[path] ?? DateTime(0))) return cached;
+    return null;
+  }
 
   Future<String?> signedUrl(String path) async {
     // A signed address stops working after an hour. It used to be kept for the whole session, so after an

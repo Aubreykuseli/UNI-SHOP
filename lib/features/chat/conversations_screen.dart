@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../web/web_layout.dart';
+
 import '../../core/di/service_locator.dart';
 import '../../core/services/offline_cache.dart';
 import '../../core/theme/tokens.dart';
@@ -14,13 +16,22 @@ import '../auth/presentation/registration/user_avatar.dart';
 import '../notifications/badge_controller.dart';
 import '../home/presentation/top_bar_actions.dart';
 import 'chat_repository.dart';
+import 'chat_delete.dart';
 import 'chat_screen.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/navigation/app_navigator.dart';
+import '../../core/ui/app_spinner.dart';
 
 /// The Messages tab.
 class ConversationsScreen extends StatefulWidget {
-  const ConversationsScreen({super.key});
+  const ConversationsScreen({super.key, this.onOpen, this.selectedId, this.onDeleted});
+
+  /// Web desktop: called when the open chat was deleted from the list.
+  final ValueChanged<String>? onDeleted;
+
+  /// Web desktop: show the chat in the pane beside the list instead of pushing a page.
+  final ValueChanged<String>? onOpen;
+  final String? selectedId;
 
   @override
   State<ConversationsScreen> createState() => _ConversationsScreenState();
@@ -42,6 +53,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     super.initState();
     _lastTick = _badges.messageTick;
     _badges.addListener(_onBadge);
+    ChatListEvents.changed.addListener(_onListChanged);
     _scroll.addListener(() {
       if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 400) _loadMore();
     });
@@ -51,8 +63,30 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   void dispose() {
     _badges.removeListener(_onBadge);
+    ChatListEvents.changed.removeListener(_onListChanged);
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _onListChanged() => _load(silent: true);
+
+  Future<void> _deleteChat(Conversation c) async {
+    final ok = await confirmDelete(
+      context,
+      title: 'Delete this chat?',
+      message: 'All messages with ${c.otherName} are removed from your account. ${c.otherName} keeps their copy. If they write again, the chat comes back with only the new messages.',
+      action: 'Delete chat',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _repo.deleteChat(c.id);
+      if (!mounted) return;
+      setState(() => _items.removeWhere((x) => x.id == c.id));
+      if (widget.selectedId == c.id) widget.onDeleted?.call(c.id);
+      showAppSnack(context, 'Chat deleted.');
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+    }
   }
 
   void _onBadge() {
@@ -123,7 +157,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AppScaffold(
-      appBar: AppBar(title: Text('Messages', style: context.text.titleLarge), centerTitle: false, actions: const [TopBarActions()]),
+      appBar: AppBar(title: Text('Messages', style: context.text.titleLarge), centerTitle: false, actions: WebEmbed.embedded(context) ? null : const [TopBarActions()]),
       body: RefreshIndicator(
         onRefresh: () async {
           Haptic.tap();
@@ -141,7 +175,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         itemCount: _items.length + (_loadingMore ? 1 : 0),
                         separatorBuilder: (_, __) => const Divider(indent: 80),
                         itemBuilder: (_, i) {
-                          if (i >= _items.length) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6)));
+                          if (i >= _items.length) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: AppSpinner()));
                           final c = _items[i];
                           final mine = c.lastSenderId == _repo.myId;
                           return Semantics(
@@ -149,8 +183,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                             label: '${c.otherName}${c.otherVerified ? ', verified' : ''}. ${c.unread > 0 ? '${c.unread} unread. ' : ''}${c.lastPreview ?? ''}',
                             excludeSemantics: true,
                             child: InkWell(
+                              onLongPress: () => _deleteChat(c),
+                              onSecondaryTap: () => _deleteChat(c), // right click on the website
                               onTap: () async {
                                 Haptic.tap();
+                                if (widget.onOpen != null) {
+                                  widget.onOpen!(c.id);
+                                  return;
+                                }
                                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(conversationId: c.id)));
                                 _load(silent: true);
                               },
@@ -172,7 +212,15 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                                 VerifiedBadge(verified: c.otherVerified, compact: true),
                                               ]),
                                             ),
-                                            if (c.lastMessageAt != null) ...[const SizedBox(width: Space.sm), Text(timeAgo(c.lastMessageAt!), style: context.text.bodySmall)],
+                                            if (c.lastMessageAt != null) ...[const SizedBox(width: Space.sm), Text(chatListTime(c.lastMessageAt!), style: context.text.bodySmall)],
+                                            PopupMenuButton<String>(
+                                              tooltip: 'Chat options',
+                                              padding: EdgeInsets.zero,
+                                              iconSize: 20,
+                                              icon: AppIcon(AppIcons.more, size: 20, color: p.muted),
+                                              onSelected: (_) => _deleteChat(c),
+                                              itemBuilder: (_) => const [PopupMenuItem(value: 'delete', child: Text('Delete chat'))],
+                                            ),
                                           ]),
                                           if (c.listingTitle != null) Text(c.listingTitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: p.link)),
                                           Row(children: [

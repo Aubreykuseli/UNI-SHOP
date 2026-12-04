@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -41,6 +42,12 @@ class SecureSessionStorage extends LocalStorage {
 
 Future<void> _bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Pictures are never cached: every image is fetched and shown exactly as it is stored.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 0
+    ..maximumSizeBytes = 0;
+  // Real addresses like /l/ID instead of /#/l/ID. Does nothing outside the web build.
+  usePathUrlStrategy();
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     anonKey: AppConfig.supabaseAnonKey,

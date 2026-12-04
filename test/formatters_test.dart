@@ -19,11 +19,49 @@ void main() {
     expect(formatDuration(7200), '2 h');
   });
 
-  test('timeAgo buckets', () {
-    expect(timeAgo(DateTime.now()), 'Just now');
-    expect(timeAgo(DateTime.now().subtract(const Duration(minutes: 5))), '5 min ago');
-    expect(timeAgo(DateTime.now().subtract(const Duration(hours: 3))), '3 h ago');
-    expect(timeAgo(DateTime.now().subtract(const Duration(days: 2))), '2 d ago');
+  group('time and dates', () {
+    final now = DateTime(2026, 12, 3, 15, 30);
+    String ago(Duration d) => timeAgo(now.subtract(d), now);
+
+    test('timeAgo spells the unit out and uses the right plural', () {
+      expect(ago(Duration.zero), 'Just now');
+      expect(ago(const Duration(seconds: 59)), 'Just now');
+      expect(ago(const Duration(minutes: 1)), '1 minute ago');
+      expect(ago(const Duration(minutes: 5)), '5 minutes ago');
+      expect(ago(const Duration(hours: 1)), '1 hour ago');
+      expect(ago(const Duration(hours: 3)), '3 hours ago');
+    });
+
+    test('timeAgo goes yesterday, days, weeks, months, years', () {
+      expect(timeAgo(DateTime(2026, 12, 2, 9), now), 'Yesterday');
+      expect(timeAgo(DateTime(2026, 11, 30, 9), now), '3 days ago');
+      expect(timeAgo(DateTime(2026, 11, 26, 9), now), '1 week ago');
+      expect(timeAgo(DateTime(2026, 11, 19, 9), now), '2 weeks ago');
+      expect(timeAgo(DateTime(2026, 11, 5, 9), now), '4 weeks ago');
+      expect(timeAgo(DateTime(2026, 10, 3, 9), now), '2 months ago');
+      expect(timeAgo(DateTime(2025, 12, 3, 9), now), '1 year ago');
+      expect(timeAgo(DateTime(2024, 6, 1), now), '2 years ago');
+    });
+
+    test('a time slightly in the future reads Just now', () {
+      expect(timeAgo(now.add(const Duration(minutes: 2)), now), 'Just now');
+    });
+
+    test('dates drop the year only in the current year', () {
+      expect(shortDate(DateTime(2026, 12, 3)), '3 Dec 2026');
+      expect(dateLabel(DateTime(2026, 3, 9), now), '9 Mar');
+      expect(dateLabel(DateTime(2025, 3, 9), now), '9 Mar 2025');
+      expect(dateTimeLabel(DateTime(2026, 3, 9, 7, 5), now), '9 Mar, 07:05');
+    });
+
+    test('chat list time and day-at-time', () {
+      expect(chatListTime(DateTime(2026, 12, 3, 9, 5), now), '09:05');
+      expect(chatListTime(DateTime(2026, 12, 2, 23), now), 'Yesterday');
+      expect(chatListTime(DateTime(2026, 12, 1, 8), now), 'Tue');
+      expect(chatListTime(DateTime(2026, 11, 1), now), '1 Nov');
+      expect(dayAtTime(DateTime(2026, 12, 3, 9, 5), now), 'Today at 09:05');
+      expect(dayAtTime(DateTime(2026, 12, 1, 8), now), 'Tuesday at 08:00');
+    });
   });
 
   test('universal number format', () {

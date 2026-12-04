@@ -1,7 +1,6 @@
 import '../../core/ui/app_scaffold.dart';
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,16 +12,7 @@ import '../../core/utils/formatters.dart';
 import 'chat_repository.dart';
 import 'voice_player.dart';
 import '../../core/ui/net_image.dart';
-
-/// "Today", "Yesterday" or the date, for the chips between days.
-String dayLabel(DateTime t, [DateTime? now]) {
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final diff = today.difference(DateTime(t.year, t.month, t.day)).inDays;
-  if (diff == 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
-  return shortDate(t);
-}
+import '../../core/ui/app_spinner.dart';
 
 String fileSizeLabel(int? bytes) {
   if (bytes == null) return '';
@@ -159,6 +149,7 @@ class MessageBubble extends StatelessWidget {
                 child: GestureDetector(
                   onTap: m.failed ? onRetry : null,
                   onLongPress: onLongPress,
+                  onSecondaryTap: onLongPress, // right click on the website
                   child: Container(
                     padding: media ? const EdgeInsets.all(4) : const EdgeInsets.symmetric(horizontal: Space.md + 2, vertical: Space.sm + 2),
                     decoration: BoxDecoration(color: bg, borderRadius: Radii.rLg),
@@ -169,11 +160,11 @@ class MessageBubble extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2, left: 4, right: 4),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(clockTime(m.createdAt), style: context.text.bodySmall?.copyWith(fontSize: 11)),
+                  Text(clockTime(m.createdAt), style: context.text.bodySmall),
                   if (mine) ...[const SizedBox(width: 4), MessageTicks(message: m)],
                   if (m.failed) ...[
                     const SizedBox(width: 6),
-                    Text('Not sent. Tap to try again', style: context.text.bodySmall?.copyWith(fontSize: 11, color: p.error, fontWeight: FontWeight.w700)),
+                    Text('Not sent. Tap to try again', style: context.text.bodySmall?.copyWith(color: p.error, fontWeight: FontWeight.w700)),
                   ],
                 ]),
               ),
@@ -201,7 +192,7 @@ class _ImageContent extends StatelessWidget {
         label: 'Photo, sending',
         child: box(Stack(fit: StackFit.expand, children: [
           Image.memory(m.localBytes!, fit: BoxFit.cover),
-          if (m.pending) Container(color: Colors.black38, alignment: Alignment.center, child: const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.6, color: Colors.white))),
+          if (m.pending) Container(color: Colors.black38, alignment: Alignment.center, child: AppSpinner(size: 28, color: Colors.white)),
         ])),
       );
     }
@@ -209,6 +200,7 @@ class _ImageContent extends StatelessWidget {
     if (path == null) return box(Container(color: p.border));
     return FutureBuilder<String?>(
       future: repo.signedUrl(path),
+      initialData: repo.signedUrlIfFresh(path),
       builder: (context, snap) {
         final url = snap.data;
         return Semantics(
@@ -216,14 +208,12 @@ class _ImageContent extends StatelessWidget {
           label: 'Photo. Tap to open',
           child: box(
             url == null
-                ? Container(color: p.border, alignment: Alignment.center, child: snap.connectionState == ConnectionState.done ? AppIcon(AppIcons.image, color: p.muted) : const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.4)))
+                ? Container(color: p.border, alignment: Alignment.center, child: snap.connectionState == ConnectionState.done ? AppIcon(AppIcons.image, color: p.muted) : AppSpinner(size: 24))
                 : GestureDetector(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ImageViewerScreen(url: url))),
                     child: NetImage(
                       imageUrl: url,
-                      cacheKey: path, // the signed address changes, the photo does not
                       fit: BoxFit.cover,
-                      memCacheWidth: 720,
                       placeholder: (_, __) => Container(color: p.border),
                       errorWidget: (_, __, ___) => Container(color: p.border, alignment: Alignment.center, child: AppIcon(AppIcons.image, color: p.muted)),
                     ),
@@ -306,12 +296,12 @@ class _FileContentState extends State<_FileContent> {
               height: 44,
               decoration: BoxDecoration(color: fg.withOpacity(0.12), borderRadius: Radii.rSm),
               alignment: Alignment.center,
-              child: busy ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: fg)) : AppIcon(AppIcons.fileText, color: fg),
+              child: busy ? AppSpinner(size: 20, color: fg) : AppIcon(AppIcons.fileText, color: fg),
             ),
             const SizedBox(width: Space.md),
             Flexible(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(m.fileName ?? 'Document', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.titleMedium?.copyWith(color: fg, fontSize: 14.5)),
+                Text(m.fileName ?? 'Document', maxLines: 2, overflow: TextOverflow.ellipsis, style: context.text.titleSmall?.copyWith(color: fg)),
                 const SizedBox(height: 2),
                 Text('${fileTypeLabel(m)}${m.fileSize == null ? '' : '  ${fileSizeLabel(m.fileSize)}'}', style: context.text.bodySmall?.copyWith(color: sub)),
               ]),
@@ -382,7 +372,7 @@ class _VoiceContent extends StatelessWidget {
                           },
                     child: Center(
                       child: (message.pending || loading)
-                          ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: p.onAccent))
+                          ? AppSpinner(size: 20, color: p.onAccent)
                           : AppIcon(playing ? AppIcons.pause : AppIcons.play, size: 20, color: p.onAccent, filled: true),
                     ),
                   ),
@@ -404,7 +394,7 @@ class _VoiceContent extends StatelessWidget {
                   );
                 }),
                 Row(children: [
-                  Text(voiceTime(shown), style: context.text.bodySmall?.copyWith(color: mine ? p.onPrimary.withOpacity(0.8) : p.muted, fontSize: 11)),
+                  Text(voiceTime(shown), style: context.text.bodySmall?.copyWith(color: mine ? p.onPrimary.withOpacity(0.8) : p.muted)),
                   const Spacer(),
                   if (current)
                     InkWell(

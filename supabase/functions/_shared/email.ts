@@ -1,6 +1,15 @@
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 
-/** Transactional email through Gmail SMTP. Secrets: GMAIL_USER, GMAIL_APP_PASSWORD, optional EMAIL_FROM_NAME. */
+/**
+ * Billing and reminder emails sent by the maintenance job, through Gmail SMTP.
+ * Secrets: GMAIL_USER, GMAIL_APP_PASSWORD, optional EMAIL_FROM_NAME.
+ * Sign up and password reset emails do NOT use this: Supabase Auth sends those with the SMTP
+ * settings saved in the dashboard.
+ */
+export function emailConfigured(): boolean {
+  return Boolean(Deno.env.get("GMAIL_USER") && Deno.env.get("GMAIL_APP_PASSWORD"));
+}
+
 export async function sendEmail(to: string, subject: string, text: string, html: string): Promise<void> {
   const user = Deno.env.get("GMAIL_USER");
   const pass = Deno.env.get("GMAIL_APP_PASSWORD");
@@ -24,25 +33,6 @@ const shell = (body: string) => `<!doctype html><html><body style="margin:0;back
 ${body}
 <p style="margin-top:32px;font-size:12px;color:#566376">Powered By MTech Systems</p>
 </div></body></html>`;
-
-export function codeEmail(code: string, purpose: "signup" | "reset") {
-  const title = purpose === "signup" ? "Verify your email" : "Reset your password";
-  const text = `${title}\n\nYour UNI-SHOP code is ${code}. It expires in 10 minutes and works once.\nIf you did not ask for this, you can ignore this email.`;
-  const html = shell(`<h1 style="font-size:22px;margin:24px 0 8px">${title}</h1>
-<p style="font-size:15px;line-height:1.5">Enter this code in the app. It expires in 10 minutes and works once.</p>
-<p style="font-size:34px;font-weight:800;letter-spacing:8px;margin:24px 0">${code}</p>
-<p style="font-size:13px;color:#566376">If you did not ask for this, you can ignore this email.</p>`);
-  return { subject: `${code} is your UNI-SHOP code`, text, html };
-}
-
-export function welcomeEmail(name: string) {
-  const first = name.split(" ")[0] || "there";
-  const text = `Welcome to UNI-SHOP, ${first}.\n\nYou can have 4 live listings for free, products or services. If you want to post more, choose a weekly or monthly plan in the app. Buying and messaging are always free.\n\nPowered By MTech Systems`;
-  const html = shell(`<h1 style="font-size:22px;margin:24px 0 8px">Welcome, ${first}</h1>
-<p style="font-size:15px;line-height:1.5">You can have <strong>4 live listings for free</strong>, products or services.</p>
-<p style="font-size:15px;line-height:1.5">To post more, pick a weekly or monthly plan in the app. Buying and messaging are always free.</p>`);
-  return { subject: "Welcome to UNI-SHOP", text, html };
-}
 
 export function notificationEmail(title: string, body: string | null) {
   const text = `${title}\n\n${body ?? ""}\n\nOpen the UNI-SHOP app to manage your plan. You can turn these emails off in Alert settings.\n\nPowered By MTech Systems`;

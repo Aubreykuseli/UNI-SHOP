@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/di/service_locator.dart';
@@ -11,6 +12,7 @@ import '../auth/presentation/registration/user_avatar.dart';
 import '../home/data/listings_repository.dart';
 import 'deals_repository.dart';
 import '../../core/ui/sheets.dart';
+import '../../core/ui/app_spinner.dart';
 
 /// "Who bought it?": the seller picks a chat partner, who is then asked to confirm.
 /// Returns true when the listing was marked sold.
@@ -79,23 +81,22 @@ class _SoldToSheetState extends State<_SoldToSheet> {
         padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Who bought it?', style: context.text.headlineSmall),
-            const SizedBox(height: Space.sm),
-            Text(
-              'Pick the person you sold "${widget.listing.title}" to. They will be asked to confirm, and then they can review you.',
-              style: context.text.bodyLarge?.copyWith(color: p.muted),
+            SheetHeading(
+              icon: AppIcons.users,
+              title: 'Who bought it?',
+              message: 'Pick the person you sold "${widget.listing.title}" to. They will be asked to confirm, and then they can review you.',
             ),
             const SizedBox(height: Space.lg),
             FutureBuilder<List<ChatPartner>>(
               future: _partners,
               builder: (context, snap) {
                 if (snap.connectionState != ConnectionState.done) {
-                  return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6)));
+                  return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: AppSpinner()));
                 }
                 if (snap.hasError) {
                   return Row(children: [
                     Expanded(child: Text('We could not load the people who chatted with you. Try again.', style: context.text.bodyMedium)),
-                    TextButton(onPressed: () => setState(() => _partners = _deals.chatPartners(widget.listing.id)), child: const Text('Try again')),
+                    TextButton(onPressed: () => setState(() { _partners = _deals.chatPartners(widget.listing.id); }), child: const Text('Try again')),
                   ]);
                 }
                 final list = snap.data ?? const <ChatPartner>[];

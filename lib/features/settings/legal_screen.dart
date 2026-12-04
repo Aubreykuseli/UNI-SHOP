@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/theme/tokens.dart';
@@ -27,7 +28,8 @@ class LegalScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text('Legal', style: context.text.titleLarge),
         centerTitle: false,
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: ListView(children: [
@@ -88,7 +90,8 @@ class LegalDocScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(title, style: context.text.titleLarge),
         centerTitle: false,
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: SingleChildScrollView(

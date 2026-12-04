@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/realtime/topic_bus.dart';
@@ -10,6 +11,7 @@ import '../../core/utils/errors.dart';
 import '../../core/services/notification_service.dart';
 import 'notifications_repository.dart';
 import '../../core/ui/app_scaffold.dart';
+import '../../core/ui/app_spinner.dart';
 
 class NotificationPrefsScreen extends StatefulWidget {
   const NotificationPrefsScreen({super.key});
@@ -85,7 +87,8 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
     return AppScaffold(
       appBar: AppBar(
         title: Text('Alert settings', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: ContentWidth(
@@ -93,7 +96,7 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
           child: _failed
               ? Center(child: TextButton(onPressed: _load, child: const Text('We could not load your alert settings. Try again.')))
               : prefs == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: AppSpinner())
                   : ListView(
                       children: [
                         const SizedBox(height: Space.lg),

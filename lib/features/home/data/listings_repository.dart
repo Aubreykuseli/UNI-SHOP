@@ -10,6 +10,7 @@ import '../../auth/data/models.dart';
 import '../../../core/utils/errors.dart';
 import 'hero_listing.dart';
 import 'top_seller.dart';
+import 'social_proof.dart';
 
 /// A listing as shown on cards and lists (from the listing_card database type).
 class Listing {
@@ -229,7 +230,7 @@ class ListingDetail {
 }
 
 class ReviewItem {
-  const ReviewItem({required this.id, required this.reviewerId, required this.rating, this.comment, required this.createdAt, required this.name, required this.verified, this.verifiedPurchase = false});
+  const ReviewItem({required this.id, required this.reviewerId, required this.rating, this.comment, required this.createdAt, required this.name, required this.verified, this.avatarPath, this.verifiedPurchase = false});
   final String id;
   final String reviewerId;
   final int rating;
@@ -237,6 +238,9 @@ class ReviewItem {
   final DateTime createdAt;
   final String name;
   final bool verified;
+
+  /// The reviewer's photo, or null: then the initials show.
+  final String? avatarPath;
 
   /// The review belongs to a purchase the buyer confirmed.
   final bool verifiedPurchase;
@@ -249,6 +253,7 @@ class ReviewItem {
         createdAt: DateTime.parse(m['created_at'] as String).toLocal(),
         name: (m['reviewer_name'] as String?) ?? 'Student',
         verified: (m['reviewer_verified'] as bool?) ?? false,
+        avatarPath: m['reviewer_avatar'] as String?,
         verifiedPurchase: (m['verified_purchase'] as bool?) ?? false,
       );
 }
@@ -312,6 +317,18 @@ class ListingsRepository {
     return res.map((r) => TopSeller.fromMap(Map<String, dynamic>.from(r as Map))).toList();
   }
 
+  /// Live numbers and a few real reviews for the website home page (guests).
+  Future<SocialProof> socialProof() async {
+    final res = await _client.rpc('social_proof', params: {'p_reviews': 3});
+    return SocialProof.fromMap(Map<String, dynamic>.from(res as Map));
+  }
+
+  /// Member count and a few real faces for the sign in, sign up and onboarding screens.
+  Future<CommunityProof> communityProof({int faces = 6}) async {
+    final res = await _client.rpc('community_proof', params: {'p_limit': faces});
+    return CommunityProof.fromMap(Map<String, dynamic>.from(res as Map));
+  }
+
   /// A page of sellers for the Sellers tab. [sort] is 'top', 'new' or 'rating'.
   Future<List<TopSeller>> sellers({String? query, String? collegeId, String sort = 'top', int offset = 0, int limit = 20}) async {
     final res = await _client.rpc('list_sellers', params: {
@@ -349,6 +366,40 @@ class ListingsRepository {
   Future<ListingDetail?> detail(String id) async {
     final res = await _client.rpc('get_listing_detail', params: {'p_id': id});
     return res == null ? null : ListingDetail(Map<String, dynamic>.from(res as Map));
+  }
+
+  /// Listings related to [d]: the same kind (product or service) in the same category first, then the rest of
+  /// that category if there are only a few. Never includes [d] itself. Falls back to the server's own list when
+  /// the listing has no category.
+  Future<List<Listing>> relatedFor(ListingDetail d, {int limit = 10}) async {
+    final categoryId = d.categoryId;
+    if (categoryId == null) return related(d.id);
+    final out = <Listing>[];
+    final seen = <String>{d.id};
+    void add(List<Listing> rows) {
+      for (final l in rows) {
+        if (out.length >= limit) return;
+        if (seen.add(l.id)) out.add(l);
+      }
+    }
+
+    // Same category and same kind first (a product shows products, a service shows services).
+    try {
+      add(await search(ListingFilters(categoryId: categoryId, type: d.type, sort: SortOrder.popular), limit: limit + 2));
+    } catch (_) {/* try the next step */}
+    // Only a few: fill up with the rest of the category.
+    if (out.length < 4) {
+      try {
+        add(await search(ListingFilters(categoryId: categoryId, sort: SortOrder.popular), limit: limit + 2));
+      } catch (_) {/* use what we have */}
+    }
+    // Still nothing: the server's own suggestions.
+    if (out.isEmpty) {
+      try {
+        add(await related(d.id));
+      } catch (_) {/* nothing related */}
+    }
+    return out;
   }
 
   Future<List<Listing>> related(String id) async {

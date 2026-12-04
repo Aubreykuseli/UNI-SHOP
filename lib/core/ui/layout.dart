@@ -63,7 +63,7 @@ class BrandMark extends StatelessWidget {
 /// Logo mark with the app name beside it ("Uni-" in the ink colour, "Shop" in the brand orange).
 /// Used in the top bar and on the splash screen, so the logo never appears without its name.
 class BrandLockup extends StatelessWidget {
-  const BrandLockup({super.key, this.markHeight = 34, this.fontSize = 24, this.stacked = false});
+  const BrandLockup({super.key, this.markHeight = 34, this.fontSize = AppType.brand, this.stacked = false});
 
   final double markHeight;
   final double fontSize;
@@ -74,7 +74,7 @@ class BrandLockup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final base = (context.text.headlineSmall ?? const TextStyle()).copyWith(fontSize: fontSize, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -0.4);
+    final base = (context.text.headlineSmall ?? const TextStyle()).copyWith(fontSize: fontSize, fontWeight: AppType.heavy, height: 1.1, letterSpacing: -0.4);
     final name = Text.rich(
       TextSpan(children: [
         TextSpan(text: 'Uni-', style: base.copyWith(color: p.ink)),

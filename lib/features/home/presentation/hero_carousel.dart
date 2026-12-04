@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/di/service_locator.dart';
@@ -23,7 +22,7 @@ const _onPanelMuted = Color(0xFFC3CCD8);
 const _verifiedOnPanel = Color(0xFF5FD38D);
 
 /// Card height for a given width, shared with the loading placeholder so Home does not jump.
-double heroHeightFor(double width) => (width * 1.1).clamp(300.0, 440.0);
+double heroHeightFor(double width) => (width * 0.6).clamp(190.0, 250.0);
 
 const _slideTime = Duration(seconds: 5);
 const _slideMove = Duration(milliseconds: 350);
@@ -58,8 +57,6 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
   bool _tickersOn = true;
   bool _reduceMotion = false;
   bool _screenReader = false;
-  int _cacheWidth = 1080;
-  final Set<int> _prefetched = {};
 
   int get _count => widget.items.length;
   int get _index => _page % _count;
@@ -77,7 +74,6 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     _progress.addStatusListener((s) {
       if (s == AnimationStatus.completed) _goTo(_page + 1);
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _prefetchNext());
   }
 
   @override
@@ -87,7 +83,6 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     _reduceMotion = mq.disableAnimations;
     _screenReader = mq.accessibleNavigation;
     _tickersOn = TickerMode.of(context);
-    _cacheWidth = (mq.size.width * mq.devicePixelRatio).round().clamp(480, 1280);
     _sync();
   }
 
@@ -96,7 +91,6 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     super.didUpdateWidget(old);
     if (old.active != widget.active) {
       _sync();
-      if (widget.active) _prefetchNext();
     }
   }
 
@@ -136,7 +130,6 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     setState(() => _page = page);
     _progress.value = 0;
     _sync();
-    _prefetchNext();
   }
 
   void _step(int by) {
@@ -149,28 +142,6 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ListingDetailScreen(listingId: item.listing.id)));
   }
 
-  ImageProvider? _provider(int index) {
-    final path = widget.items[index].photoPath;
-    if (path == null) return null;
-    return CachedNetworkImageProvider(locator<ListingsRepository>().imageUrl(path), maxWidth: _cacheWidth);
-  }
-
-  /// Waits for the slide on screen to finish loading, then fetches the next slide's photo once.
-  Future<void> _prefetchNext() async {
-    if (!mounted || _count < 2 || !widget.active || !_tickersOn || !_appResumed) return;
-    final from = _page;
-    final current = _provider(from % _count);
-    final nextIndex = (from + 1) % _count;
-    final next = _provider(nextIndex);
-    if (next == null || _prefetched.contains(nextIndex)) return;
-    if (current != null) {
-      await precacheImage(current, context, onError: (_, __) {});
-    }
-    if (!mounted || _page != from) return; // the person moved on; the new slide asks again
-    _prefetched.add(nextIndex);
-    await precacheImage(next, context, onError: (_, __) {});
-  }
-
   @override
   Widget build(BuildContext context) {
     final n = _count;
@@ -179,7 +150,7 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
     return LayoutBuilder(builder: (context, box) {
       final height = heroHeightFor(box.maxWidth);
       return MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3)),
+        data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: kMaxTextScale)),
         child: Semantics(
         container: true,
         label: 'Trending products and services',
@@ -213,15 +184,20 @@ class _HeroCarouselState extends State<HeroCarousel> with SingleTickerProviderSt
                         item: widget.items[i],
                         position: i + 1,
                         total: n,
-                        cacheWidth: _cacheWidth,
                         onOpen: () => _open(widget.items[i]),
                       );
                     },
                   ),
+                  if (multi)
+                    Positioned(
+                      top: Space.sm,
+                      right: Space.sm,
+                      child: IgnorePointer(child: _Dots(count: n, index: _index)),
+                    ),
                   if (multi) ...[
                     Positioned.fill(
                       child: Align(
-                        alignment: const Alignment(0, -0.35),
+                        alignment: const Alignment(0, -0.3),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: Space.sm),
                           child: Row(
@@ -260,22 +236,46 @@ class _RoundButton extends StatelessWidget {
       style: IconButton.styleFrom(
         backgroundColor: _panel,
         foregroundColor: _onPanel,
-        fixedSize: const Size(44, 44),
+        fixedSize: const Size(36, 36),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.padded,
       ),
-      icon: AppIcon(icon, size: 22, color: _onPanel),
+      icon: AppIcon(icon, size: 20, color: _onPanel),
+    );
+  }
+}
+
+/// Small page indicator on a dark pill so it reads on any photo.
+class _Dots extends StatelessWidget {
+  const _Dots({required this.count, required this.index});
+  final int count;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(color: _panel.withOpacity(0.7), borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
+            margin: EdgeInsets.only(left: i == 0 ? 0 : 4),
+            width: i == index ? 14 : 6,
+            height: 6,
+            decoration: BoxDecoration(color: i == index ? Brand.orange : _onPanelMuted.withOpacity(0.6), borderRadius: BorderRadius.circular(3)),
+          ),
+      ]),
     );
   }
 }
 
 class _Slide extends StatelessWidget {
-  const _Slide({required this.item, required this.position, required this.total, required this.cacheWidth, required this.onOpen});
+  const _Slide({required this.item, required this.position, required this.total, required this.onOpen});
 
   final HeroListing item;
   final int position;
   final int total;
-  final int cacheWidth;
   final VoidCallback onOpen;
 
   @override
@@ -315,72 +315,69 @@ class _Slide extends StatelessWidget {
                   : NetImage(
                       imageUrl: locator<ListingsRepository>().imageUrl(path),
                       fit: BoxFit.cover,
-                      memCacheWidth: cacheWidth,
                       fadeInDuration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
                       placeholder: (_, __) => const Skeleton(radius: 0),
                       errorWidget: (_, __, ___) => const ListingImagePlaceholder(),
                     ),
-              // The details sit inside the photo as a floating card: a solid dark tint (no gradient) with the
-              // photo showing around it on every side, so the text stays readable on any picture.
+              // Type chip floats on the photo, top left.
+              Positioned(
+                top: Space.sm,
+                left: Space.sm,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 3),
+                  decoration: BoxDecoration(color: Brand.orange, borderRadius: Radii.rSm),
+                  child: Text(typeLabel, style: context.text.labelMedium?.copyWith(color: Brand.navy, fontWeight: FontWeight.w800)),
+                ),
+              ),
+              // Compact details card: title and price on one line, seller and campus on the next.
+              // Solid dark tint (no gradient) so the text stays readable on any picture.
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.md),
+                  padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.sm),
                   child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(color: _panel.withOpacity(0.88), borderRadius: Radii.rMd),
-                  padding: const EdgeInsets.all(Space.md),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 3),
-                            decoration: BoxDecoration(color: Brand.orange, borderRadius: Radii.rSm),
-                            child: Text(typeLabel, style: context.text.labelMedium?.copyWith(color: Brand.navy, fontWeight: FontWeight.w800, fontSize: 12)),
-                          ),
-                          const SizedBox(width: Space.md),
-                          Expanded(
-                            child: Text(
-                              price,
-                              textAlign: TextAlign.end,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.text.titleMedium?.copyWith(color: Brand.orange, fontWeight: FontWeight.w800, fontSize: 18),
+                    width: double.infinity,
+                    decoration: BoxDecoration(color: _panel.withOpacity(0.9), borderRadius: Radii.rMd),
+                    padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                listing.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.titleMedium?.copyWith(color: _onPanel, fontWeight: FontWeight.w800),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: Space.sm),
+                            Text(
+                              price,
+                              maxLines: 1,
+                              style: context.text.titleMedium?.copyWith(color: Brand.orange, fontWeight: FontWeight.w800),
+                            ),
+                          ],
+                        ),
+                        if (sellerText != null || item.campus != null) ...[
+                          const SizedBox(height: 2),
+                          Row(children: [
+                            if (verified) ...[AppIcon(AppIcons.shieldCheck, size: 14, color: _verifiedOnPanel), const SizedBox(width: Space.xs)],
+                            Expanded(
+                              child: Text(
+                                [if (sellerText != null) sellerText, if (item.campus != null) item.campus!].join('  |  '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.bodySmall?.copyWith(color: _onPanelMuted),
+                              ),
+                            ),
+                          ]),
                         ],
-                      ),
-                      const SizedBox(height: Space.sm),
-                      Text(
-                        listing.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.titleLarge?.copyWith(color: _onPanel, fontWeight: FontWeight.w800, height: 1.2),
-                      ),
-                      if (sellerText != null) ...[
-                        const SizedBox(height: Space.sm),
-                        Row(children: [
-                          if (verified) ...[AppIcon(AppIcons.shieldCheck, size: 16, color: _verifiedOnPanel), const SizedBox(width: Space.xs)],
-                          Expanded(
-                            child: Text(sellerText, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium?.copyWith(color: _onPanel, fontWeight: FontWeight.w600)),
-                          ),
-                        ]),
                       ],
-                      if (item.campus != null) ...[
-                        const SizedBox(height: 2),
-                        Row(children: [
-                          AppIcon(AppIcons.mapPin, size: 15, color: _onPanelMuted),
-                          const SizedBox(width: Space.xs),
-                          Expanded(
-                            child: Text(item.campus!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: _onPanelMuted)),
-                          ),
-                        ]),
-                      ],
-                    ],
-                  ),
+                    ),
                   ),
                 ),
               ),

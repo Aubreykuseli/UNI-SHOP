@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/session/session_controller.dart';
 import '../../../../core/utils/errors.dart';
+import '../../../../core/utils/image_pipeline.dart';
 import '../../../../core/utils/validators.dart';
 import '../../data/auth_repository.dart';
 import '../../data/models.dart';
@@ -12,7 +15,7 @@ import '../../data/profile_repository.dart';
 
 enum WizardMode { email, social, sellerUpgrade }
 
-enum WizardStep { details, password, verify, university, profile, sellerDetails, verification }
+enum WizardStep { details, about, identity, password, verify, university, profile, sellerDetails, verification }
 
 /// Holds every answer so going back never loses state. The account is only
 /// created in [finalize], on the last step.
@@ -49,7 +52,8 @@ class RegistrationController extends ChangeNotifier {
   String password = '';
   String confirmPassword = '';
   String code = '';
-  String? proof;
+  String? _signUpEmail;
+  String? _verifiedPassword;
   bool emailVerified = false;
   String? codeSentTo;
   DateTime? resendAvailableAt;
@@ -85,17 +89,23 @@ class RegistrationController extends ChangeNotifier {
       case WizardMode.email:
         return [
           WizardStep.details,
+          WizardStep.about,
+          WizardStep.identity,
           WizardStep.password,
           WizardStep.verify,
           WizardStep.university,
           WizardStep.profile,
+          if (seller) WizardStep.sellerDetails,
           if (seller) WizardStep.verification,
         ];
       case WizardMode.social:
         return [
           WizardStep.details,
+          WizardStep.about,
+          WizardStep.identity,
           WizardStep.university,
           WizardStep.profile,
+          if (seller) WizardStep.sellerDetails,
           if (seller) WizardStep.verification,
         ];
       case WizardMode.sellerUpgrade:
@@ -114,7 +124,6 @@ class RegistrationController extends ChangeNotifier {
     if (next != email) {
       email = next;
       emailVerified = false;
-      proof = null;
       codeSentTo = null;
       code = '';
     }
@@ -141,15 +150,22 @@ class RegistrationController extends ChangeNotifier {
 
   // Email code -------------------------------------------------------------
 
+  /// First call for an email creates the account and emails the code; later calls resend it.
   Future<void> sendCode() async {
-    await auth.sendCode(email, CodePurpose.signup);
+    if (_signUpEmail == email) {
+      await auth.resendSignUpCode(email);
+    } else {
+      await auth.startSignUp(email: email, password: password, fullName: fullName.trim());
+      _signUpEmail = email;
+    }
     codeSentTo = email;
     resendAvailableAt = DateTime.now().add(const Duration(seconds: AppConfig.resendCooldownSeconds));
     notifyListeners();
   }
 
   Future<void> verifyCode() async {
-    proof = await auth.verifyCode(email, CodePurpose.signup, code);
+    await auth.verifySignUpCode(email: email, code: code, password: password);
+    _verifiedPassword = password;
     emailVerified = true;
     notifyListeners();
   }
@@ -159,7 +175,7 @@ class RegistrationController extends ChangeNotifier {
   /// Runs the async work a step needs before moving on. Returns false to stay.
   Future<bool> submitStep(WizardStep s) async {
     switch (s) {
-      case WizardStep.details:
+      case WizardStep.identity:
         final u = username.trim().toLowerCase();
         if (u != _checkedUsername) {
           final free = await auth.usernameAvailable(u);
@@ -191,6 +207,29 @@ class RegistrationController extends ChangeNotifier {
         )
       : null;
 
+  /// Google sign up: start the profile photo from the person's Google photo, so they only confirm it. They can
+  /// replace or remove it on the photo step. Best effort: any failure just leaves the photo empty (initials).
+  Future<void> importGooglePhoto() async {
+    if (mode != WizardMode.social || avatar != null) return;
+    final meta = session.user?.userMetadata;
+    final url = (meta?['avatar_url'] ?? meta?['picture']) as String?;
+    final uri = url == null ? null : Uri.tryParse(url);
+    // Only Google's own picture host, over https: the address comes from the sign in token, but never fetch
+    // anything else.
+    if (uri == null || uri.scheme != 'https' || !(uri.host.endsWith('googleusercontent.com'))) return;
+    try {
+      // Ask for a larger version than the default 96 pixel thumbnail.
+      final big = url!.replaceFirst(RegExp(r'=s\d+-c$'), '=s512-c');
+      final res = await http.get(Uri.parse(big)).timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200 || res.bodyBytes.isEmpty || res.bodyBytes.length > 5 * 1024 * 1024) return;
+      final processed = await ImagePipeline.process(res.bodyBytes);
+      if (avatar == null) {
+        avatar = processed;
+        notifyListeners();
+      }
+    } catch (_) {/* initials are fine */}
+  }
+
   bool get hasVerificationPhotos => idImage != null && selfie != null;
 
   /// Creates or completes the account. Returns notices about optional uploads
@@ -201,23 +240,13 @@ class RegistrationController extends ChangeNotifier {
 
     switch (mode) {
       case WizardMode.email:
-        await auth.register(RegistrationPayload(
-          email: email,
-          proof: proof!,
-          password: password,
-          fullName: fullName.trim(),
-          username: username.trim().toLowerCase(),
-          phone: phoneE164,
-          gender: gender!,
-          dateOfBirth: dateOfBirth!,
-          collegeId: college!.id,
-          campusId: campus!.id,
-          role: role!,
-          bio: bio,
-          seller: sellerDetails,
-        ));
-        await auth.signIn(email: email, password: password);
       case WizardMode.social:
+        if (mode == WizardMode.email) {
+          // The email code already created and signed in the account. Save the profile the same
+          // way social sign in does.
+          if (!session.signedIn) throw const AppException('Your email verification expired. Verify your email again.');
+          if (password != _verifiedPassword) await auth.changePassword(password);
+        }
         await profiles.completeProfile(
           username: username,
           fullName: fullName,

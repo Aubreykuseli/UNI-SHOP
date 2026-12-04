@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../core/theme/tokens.dart';
 import '../../core/ui/feedback.dart';
@@ -136,10 +137,13 @@ class _ChatComposerState extends State<ChatComposer> {
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Space.xl, Space.sm, Space.xl, Space.xl),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            _AttachOption(icon: AppIcons.camera, label: 'Camera', onTap: () => Navigator.pop(c, 'camera')),
-            _AttachOption(icon: AppIcons.image, label: 'Photos', onTap: () => Navigator.pop(c, 'gallery')),
-            _AttachOption(icon: AppIcons.fileText, label: 'Document', onTap: () => Navigator.pop(c, 'document')),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (kIsWeb) ...[const SheetHeading(icon: AppIcons.paperclip, title: 'Attach'), const SizedBox(height: Space.lg)],
+            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              _AttachOption(icon: AppIcons.camera, label: 'Camera', onTap: () => Navigator.pop(c, 'camera')),
+              _AttachOption(icon: AppIcons.image, label: 'Photos', onTap: () => Navigator.pop(c, 'gallery')),
+              _AttachOption(icon: AppIcons.fileText, label: 'Document', onTap: () => Navigator.pop(c, 'document')),
+            ]),
           ]),
         ),
       ),

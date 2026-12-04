@@ -7,6 +7,7 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/data/models.dart';
 import '../../features/auth/data/profile_repository.dart';
 import '../di/service_locator.dart';
+import '../services/auth_memory.dart';
 import '../services/device_registry.dart';
 import '../services/notification_service.dart';
 import '../services/offline_cache.dart';
@@ -22,6 +23,11 @@ class SessionController extends ChangeNotifier {
   final NotificationService _notifications;
 
   StreamSubscription<AuthState>? _sub;
+
+  /// Errors the auth system reports on its own, for example the person pressed Cancel on Google's page and the
+  /// browser came back to the app with an error. Sign in screens listen and show a short message.
+  final StreamController<Object> _authErrors = StreamController<Object>.broadcast();
+  Stream<Object> get authErrors => _authErrors.stream;
   final Completer<void> _readyCompleter = Completer<void>();
 
   bool ready = false;
@@ -46,6 +52,10 @@ class SessionController extends ChangeNotifier {
         default:
           break;
       }
+    }, onError: (Object e, StackTrace st) {
+      // Without a handler an expired or cancelled sign in link would surface as an uncaught error.
+      if (!_authErrors.isClosed) _authErrors.add(e);
+      unawaited(reportError(e, st, where: 'auth_state'));
     });
     if (signedIn) await _loadProfile();
     ready = true;
@@ -61,6 +71,7 @@ class SessionController extends ChangeNotifier {
       profile = await _profiles.fetchMine();
       profileFailed = profile == null;
       if (profile != null) {
+        _rememberSignIn(profile!);
         unawaited(_notifications.registerForCurrentUser());
         unawaited(DeviceRegistry(_client).register());
       }
@@ -71,6 +82,15 @@ class SessionController extends ChangeNotifier {
       profileLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Keeps the first name and the method (email, Google or Facebook) for the "Continue as" shortcut.
+  void _rememberSignIn(Profile p) {
+    final name = (p.fullName ?? '').trim();
+    if (name.isEmpty) return;
+    final provider = (user?.appMetadata['provider'] as String?) ?? 'email';
+    final method = (provider == 'google' || provider == 'facebook') ? provider : 'email';
+    unawaited(LastSignIn.save(method: method, name: name, email: user?.email, avatarPath: p.avatarPath));
   }
 
   Future<void> refreshProfile() => _loadProfile();
@@ -138,6 +158,7 @@ class SessionController extends ChangeNotifier {
   @override
   void dispose() {
     _sub?.cancel();
+    _authErrors.close();
     super.dispose();
   }
 }

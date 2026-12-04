@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/web_back.dart';
 
 import '../../../core/di/service_locator.dart';
 import '../../../core/theme/tokens.dart';
@@ -39,11 +40,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(
         title: Text('Profile', style: context.text.titleLarge),
         centerTitle: false,
-        leading: IconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: AppIcon(AppIcons.arrowLeft, color: p.ink),
-        ),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: const ProfileTab(),
     );

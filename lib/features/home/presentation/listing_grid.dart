@@ -8,6 +8,7 @@ import '../../../core/ui/skeleton.dart';
 import '../../../core/ui/state_message.dart';
 import '../data/listings_repository.dart';
 import 'listing_card.dart';
+import '../../../core/ui/app_spinner.dart';
 
 /// Grid with the same card size everywhere: as many columns as fit (cards up to 220 wide), and each row exactly
 /// as tall as a card is for that width and font size. No guessed aspect ratio, so nothing overflows.
@@ -138,7 +139,7 @@ class ListingSlivers extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: Space.xl),
                 child: Center(
                   child: feed.status == FeedStatus.loadingMore
-                      ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2.6))
+                      ? AppSpinner(size: 24)
                       : feed.hasMore
                           ? const SizedBox.shrink()
                           : Text('You have seen everything for now.', style: context.text.bodySmall),

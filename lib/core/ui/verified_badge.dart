@@ -24,7 +24,7 @@ class VerifiedBadge extends StatelessWidget {
           AppIcon(AppIcons.shieldCheck, size: compact ? 14 : 16, color: color),
           if (!compact) ...[
             const SizedBox(width: 4),
-            Text(label, style: context.text.labelMedium?.copyWith(color: color, fontSize: 12.5)),
+            Text(label, style: context.text.labelMedium?.copyWith(color: color)),
           ],
         ],
       ),

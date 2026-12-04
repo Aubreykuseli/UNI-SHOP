@@ -97,7 +97,7 @@ class _LinePainter extends CustomPainter {
   }
 
   void _text(Canvas c, String t, Offset o, Color color) {
-    final tp = TextPainter(text: TextSpan(text: t, style: style.copyWith(color: color, fontSize: 11)), textDirection: TextDirection.ltr)..layout();
+    final tp = TextPainter(text: TextSpan(text: t, style: style.copyWith(color: color, fontSize: AppType.micro)), textDirection: TextDirection.ltr)..layout();
     tp.paint(c, o);
   }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/di/service_locator.dart';
@@ -20,6 +21,7 @@ import 'billing_repository.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../../core/realtime/topic_bus.dart';
 import '../../core/ui/sheets.dart';
+import '../../core/ui/app_spinner.dart';
 
 class BillingScreen extends StatefulWidget {
   const BillingScreen({super.key});
@@ -119,7 +121,8 @@ class _BillingScreenState extends State<BillingScreen> {
     return AppScaffold(
       appBar: AppBar(
         title: Text('Billing', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: _loading
@@ -366,9 +369,7 @@ class _PaySheetState extends State<_PaySheet> {
           _PayStage.form => Form(
               key: _form,
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Pay ${formatMwk(widget.plan.priceMwk)}', style: context.text.headlineSmall),
-                const SizedBox(height: Space.xs),
-                Text('${widget.plan.name} plan, ${widget.plan.days} days', style: context.text.bodyMedium?.copyWith(color: p.muted)),
+                SheetHeading(icon: AppIcons.card, title: 'Pay ${formatMwk(widget.plan.priceMwk)}', message: '${widget.plan.name} plan, ${widget.plan.days} days'),
                 const SizedBox(height: Space.xl),
                 FutureBuilder<List<MobileOperator>>(
                   future: _ops,
@@ -434,16 +435,17 @@ class _PaySheetState extends State<_PaySheet> {
                 if (_mismatch != null) ...[const SizedBox(height: Space.md), InlineNotice(_mismatch!)],
                 if (_error != null) ...[const SizedBox(height: Space.md), InlineNotice(_error!)],
                 const SizedBox(height: Space.xl),
-                AppButton(label: 'Send payment prompt', loading: _busy, onPressed: _canSend ? _start : null),
-                const SizedBox(height: Space.sm),
-                AppButton(label: 'Cancel', variant: AppButtonVariant.text, onPressed: () => Navigator.of(context).pop(false)),
+                SheetActions(
+                  primary: AppButton(label: 'Send payment prompt', loading: _busy, onPressed: _canSend ? _start : null),
+                  secondary: AppButton(label: 'Cancel', variant: AppButtonVariant.outlined, onPressed: () => Navigator.of(context).pop(false)),
+                ),
               ]),
             ),
           _PayStage.waiting => Column(mainAxisSize: MainAxisSize.min, children: [
               const SizedBox(height: Space.lg),
-              const SizedBox(height: 44, width: 44, child: CircularProgressIndicator(strokeWidth: 4)),
+              AppSpinner(size: 44),
               const SizedBox(height: Space.xl),
-              Text('Approve on your phone', style: context.text.headlineSmall),
+              Text('Approve on your phone', textAlign: TextAlign.center, style: context.text.headlineSmall),
               const SizedBox(height: Space.sm),
               Text('Enter your mobile money PIN when the prompt appears. This screen updates by itself.', textAlign: TextAlign.center, style: context.text.bodyLarge?.copyWith(color: p.muted)),
               const SizedBox(height: Space.xl),
@@ -453,23 +455,24 @@ class _PaySheetState extends State<_PaySheet> {
               const SizedBox(height: Space.lg),
               Container(height: 64, width: 64, decoration: BoxDecoration(borderRadius: Radii.rLg, border: Border.all(color: p.success, width: 2)), child: Center(child: AppIcon(AppIcons.check, size: 32, color: p.success))),
               const SizedBox(height: Space.xl),
-              Text('Payment received', style: context.text.headlineSmall),
+              Text('Payment received', textAlign: TextAlign.center, style: context.text.headlineSmall),
               const SizedBox(height: Space.sm),
               Text('Your plan is active and your listings are visible again.', textAlign: TextAlign.center, style: context.text.bodyLarge?.copyWith(color: p.muted)),
               const SizedBox(height: Space.xl),
               AppButton(label: 'Done', onPressed: () => Navigator.of(context).pop(true)),
             ]),
           _PayStage.failed => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Payment not completed', style: context.text.headlineSmall),
+              const SheetHeading(icon: AppIcons.alert, title: 'Payment not completed'),
               const SizedBox(height: Space.md),
               InlineNotice(_error ?? 'Something went wrong.'),
               const SizedBox(height: Space.xl),
-              AppButton(label: 'Try again', onPressed: () => setState(() {
-                _stage = _PayStage.form;
-                _error = null;
-              })),
-              const SizedBox(height: Space.sm),
-              AppButton(label: 'Close', variant: AppButtonVariant.text, onPressed: () => Navigator.of(context).pop(false)),
+              SheetActions(
+                primary: AppButton(label: 'Try again', onPressed: () => setState(() {
+                  _stage = _PayStage.form;
+                  _error = null;
+                })),
+                secondary: AppButton(label: 'Close', variant: AppButtonVariant.outlined, onPressed: () => Navigator.of(context).pop(false)),
+              ),
             ]),
         },
       ),

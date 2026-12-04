@@ -105,7 +105,7 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: Space.lg, bottom: Space.xs),
-        child: Semantics(header: true, child: Text(text.toUpperCase(), style: context.text.labelMedium?.copyWith(color: context.palette.muted, letterSpacing: 0.8))),
+        child: Semantics(header: true, child: Text(text.toUpperCase(), style: context.text.labelMedium?.copyWith(color: context.palette.muted, letterSpacing: AppType.caps))),
       );
 }
 

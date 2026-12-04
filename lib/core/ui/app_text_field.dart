@@ -30,6 +30,7 @@ class AppTextField extends StatefulWidget {
     this.inputFormatters,
     this.autofocus = false,
     this.controller,
+    this.focusNode,
     this.fieldKey,
   });
 
@@ -58,6 +59,7 @@ class AppTextField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final bool autofocus;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
 
   /// Lets a parent re-run this field's validator (for example a confirm field).
   final GlobalKey<FormFieldState<String>>? fieldKey;
@@ -70,9 +72,26 @@ class _AppTextFieldState extends State<AppTextField> {
   late bool _localHidden = widget.obscure;
   bool _flagged = false;
 
+  /// The text passes its validator: a small green check shows at the end of the field.
+  bool _valid = false;
+
+  /// Caps Lock is on while typing a password.
+  bool _caps = false;
+
+  bool get _checks => widget.validator != null && !widget.obscure && widget.maxLines == 1 && widget.enabled;
+
+  bool _passes(String? v) {
+    if (!_checks) return false;
+    final text = v ?? '';
+    if (text.trim().isEmpty) return false;
+    if (widget.moderated && Moderation.isFlagged(text)) return false;
+    return widget.validator!(text) == null;
+  }
+
   @override
   void initState() {
     super.initState();
+    _valid = _passes(widget.controller?.text ?? widget.initialValue);
     if (widget.moderated && Moderation.isFlagged(widget.initialValue)) {
       _flagged = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => widget.onFlagChanged?.call(true));
@@ -87,6 +106,8 @@ class _AppTextFieldState extends State<AppTextField> {
         widget.onFlagChanged?.call(flagged);
       }
     }
+    final ok = _passes(v);
+    if (ok != _valid) setState(() => _valid = ok);
     widget.onChanged?.call(v);
   }
 
@@ -101,6 +122,7 @@ class _AppTextFieldState extends State<AppTextField> {
     final field = TextFormField(
       key: widget.fieldKey,
       controller: widget.controller,
+      focusNode: widget.focusNode,
       initialValue: widget.controller == null ? widget.initialValue : null,
       enabled: widget.enabled,
       autofocus: widget.autofocus,
@@ -123,7 +145,8 @@ class _AppTextFieldState extends State<AppTextField> {
       decoration: InputDecoration(
         labelText: widget.label,
         hintText: widget.hint,
-        helperText: widget.helper,
+        helperText: widget.obscure && _caps ? 'Caps Lock is on' : widget.helper,
+        helperStyle: widget.obscure && _caps ? context.text.bodySmall?.copyWith(color: Brand.orange, fontWeight: AppType.strong) : null,
         helperMaxLines: 3,
         counterText: '',
         contentPadding: topIcon ? const EdgeInsets.fromLTRB(48, 16, Space.lg, 16) : null,
@@ -147,12 +170,31 @@ class _AppTextFieldState extends State<AppTextField> {
                 },
                 icon: AppIcon(hidden ? AppIcons.eye : AppIcons.eyeOff, size: 20, color: p.muted),
               )
-            : null,
+            : (_valid
+                ? Padding(
+                    padding: const EdgeInsets.only(right: Space.md + 2),
+                    child: AppIcon(AppIcons.check, size: 20, color: p.success, strokeWidth: 2.6),
+                  )
+                : null),
+        suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
       ),
     );
-    if (!topIcon) return field;
+    // Caps Lock warning for password fields (keyboards only; phones never report it).
+    final wrapped = !widget.obscure
+        ? field
+        : Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (node, event) {
+              final on = HardwareKeyboard.instance.lockModesEnabled.contains(KeyboardLockMode.capsLock);
+              if (on != _caps) setState(() => _caps = on);
+              return KeyEventResult.ignored;
+            },
+            child: field,
+          );
+    if (!topIcon) return wrapped;
     return Stack(children: [
-      field,
+      wrapped,
       Positioned(
         left: Space.md + 2,
         top: 18,

@@ -6,10 +6,12 @@ import '../../../core/config/app_config.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/ui/app_text_field.dart';
+import '../../../core/ui/auth_frame.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/icons.dart';
 import '../../../core/ui/layout.dart';
+import '../../../core/ui/motion.dart';
 import '../../../core/ui/otp_field.dart';
 import '../../../core/utils/errors.dart';
 import '../../../core/utils/validators.dart';
@@ -35,7 +37,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   String _email = '';
   String _code = '';
   String _password = '';
-  String? _proof;
+  bool _verified = false;
+  bool _done = false;
   String? _error;
   int _cooldown = 0;
   Timer? _timer;
@@ -43,6 +46,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    // The code worked but the password was never saved: drop the short lived recovery session.
+    if (_verified && !_done) unawaited(_auth.signOut());
     super.dispose();
   }
 
@@ -63,7 +68,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _error = null;
     });
     try {
-      await _auth.sendCode(_email, CodePurpose.reset);
+      await _auth.sendResetCode(_email);
       if (!mounted) return;
       setState(() => _codeSent = true);
       _startCooldown();
@@ -77,7 +82,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Future<void> _reset() async {
     if (!(_resetForm.currentState?.validate() ?? false)) return;
-    if (_proof == null && _code.length != AppConfig.codeLength) {
+    if (!_verified && _code.length != AppConfig.codeLength) {
       setState(() => _error = 'Enter the 6-digit code from your email.');
       return;
     }
@@ -86,9 +91,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _error = null;
     });
     try {
-      _proof ??= await _auth.verifyCode(_email, CodePurpose.reset, _code);
-      await _auth.resetPassword(email: _email, proof: _proof!, newPassword: _password);
-      await _auth.signIn(email: _email, password: _password);
+      if (!_verified) {
+        await _auth.verifyResetCode(_email, _code);
+        _verified = true;
+      }
+      await _auth.changePassword(_password);
+      _done = true;
+      await session.refreshProfile(); // the code signed them in; this opens the app
       if (!mounted) return;
       Haptic.success();
       Navigator.of(context).popUntil((r) => r.isFirst);
@@ -103,19 +112,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final split = AuthFrame.splitFor(context);
+    final back = IconButton(
+      tooltip: 'Back',
+      onPressed: () => Navigator.of(context).pop(),
+      icon: AppIcon(AppIcons.arrowLeft, color: p.ink),
+    );
     return AppScaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: AppIcon(AppIcons.arrowLeft, color: p.ink),
-        ),
-      ),
-      body: SafeArea(
-        child: CenteredScroll(
-          child: ContentWidth(
-            child: _codeSent ? _buildReset(context) : _buildEmail(context),
-          ),
+      // In the split layout the back button sits on the form side instead of a bar across both halves.
+      appBar: split ? null : AppBar(leading: back),
+      body: AuthFrame(
+        headline: 'Locked out? It happens to everyone.',
+        subline: 'We will send a short code to your email so you can choose a new password and get back in.',
+        child: SafeArea(
+          child: Stack(children: [
+            if (split) Positioned(top: 8, left: 8, child: back),
+            CenteredScroll(
+              child: ContentWidth(
+                child: _codeSent ? _buildReset(context) : _buildEmail(context),
+              ),
+            ),
+          ]),
         ),
       ),
     );
@@ -127,9 +144,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AuthIcon(AppIcons.mail),
+          const Staggered(index: 0, child: AuthIcon(AppIcons.mail)),
           const SizedBox(height: Space.xl),
-          const ScreenHeading('Reset your password', centered: true, subtitle: 'Enter your account email and we will send a 6-digit code.'),
+          const Staggered(index: 1, child: ScreenHeading('Reset your password', centered: true, subtitle: 'Enter your account email and we will send a 6-digit code.')),
           const SizedBox(height: Space.xxl),
           AppTextField(
             label: 'Email',
@@ -164,7 +181,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             subtitle: 'If an account exists for $_email, a 6-digit code is on its way. It expires in 10 minutes.',
           ),
           const SizedBox(height: Space.xxl),
-          OtpField(onChanged: (v) => _code = v, enabled: !_busy && _proof == null),
+          OtpField(onChanged: (v) => _code = v, enabled: !_busy && !_verified),
           const SizedBox(height: Space.sm),
           Align(
             alignment: Alignment.center,

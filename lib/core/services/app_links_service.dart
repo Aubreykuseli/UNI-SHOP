@@ -15,10 +15,7 @@ class AppLinksService {
 
   static Future<void> init() async {
     if (kIsWeb) {
-      // On the web the link is the page address the visitor opened (path or hash route).
-      final u = Uri.base;
-      final d = parse(u) ?? (u.fragment.startsWith('/') ? parse(u.replace(path: u.fragment, fragment: '')) : null);
-      if (d != null) AppNavigator.openOrQueue(d);
+      // On the web the address bar is handled by the router (lib/web/app_router.dart).
       return;
     }
     final links = AppLinks();

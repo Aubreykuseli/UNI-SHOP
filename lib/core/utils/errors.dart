@@ -24,6 +24,9 @@ const _functionErrors = <String, String>{
   'invalid_proof': 'Your email verification expired. Verify your email again.',
   'content_not_allowed': 'Some text contains language that is not allowed. Edit it and try again.',
   'invalid_request': 'Some details are missing or not valid. Check them and try again.',
+  'invalid_mobile': 'Enter a valid Airtel or TNM mobile money number, for example 0999 123 456.',
+  'invalid_operator': 'Choose your mobile money provider and try again.',
+  'plan_unavailable': 'That plan is not available right now. Go back and choose a plan again.',
   'charge_failed': 'We could not start the payment. Check the number and try again.',
   'unauthorized': 'Sign in again to continue.',
 };
@@ -42,8 +45,39 @@ String friendlyMessage(Object error) {
 
   if (error is AuthException) {
     final m = error.message.toLowerCase();
-    if (error.code == 'invalid_credentials' || m.contains('invalid login')) {
+    final c = error.code ?? '';
+    if (c == 'invalid_credentials' || m.contains('invalid login')) {
       return 'Email or password is not correct.';
+    }
+    // Email codes (sign up and password reset) come from Supabase Auth itself.
+    if (c == 'otp_expired' || m.contains('token has expired') || m.contains('otp')) {
+      return 'That code is not correct or has expired. Request a new one.';
+    }
+    if (c == 'weak_password' || m.contains('password should') || m.contains('weak')) {
+      return 'Choose a stronger password.';
+    }
+    if (c == 'same_password') return 'Your new password must be different from your old one.';
+    if (c == 'user_already_exists' || m.contains('already registered')) {
+      return 'An account with this email already exists. Sign in instead.';
+    }
+    if (c == 'identity_already_exists' || c == 'email_exists') {
+      return 'This email already has an account. Sign in with your password, or use the same Google account you signed up with.';
+    }
+    if (c == 'provider_disabled' || m.contains('provider is not enabled') || m.contains('unsupported provider')) {
+      return 'Google sign in is not available right now. Use your email instead.';
+    }
+    if (c == 'bad_oauth_callback' || c == 'bad_oauth_state' || m.contains('access_denied') || m.contains('access denied')) {
+      return 'Google sign in was cancelled. Try again when you are ready.';
+    }
+    if (c == 'oauth_provider_not_supported' || m.contains('nonce')) {
+      return 'Google sign in could not be checked. Try again, or use your email.';
+    }
+    if (c == 'user_banned' || m.contains('banned')) return 'This account cannot sign in right now.';
+    if (c == 'email_address_invalid') return 'That email address is not valid.';
+    if (c == 'signup_disabled') return 'Sign ups are closed right now. Try again later.';
+    if (m.contains('only request this after')) return 'Wait a minute before requesting another code.';
+    if (c == 'over_email_send_rate_limit' || m.contains('email rate limit')) {
+      return 'Too many emails were sent. Wait a while and try again.';
     }
     if (m.contains('rate limit') || error.statusCode == '429') {
       return 'Too many attempts. Wait a moment and try again.';

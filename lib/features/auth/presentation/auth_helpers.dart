@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/icons.dart';
 
 import '../../../core/di/service_locator.dart';
 import '../../../core/theme/tokens.dart';
@@ -32,8 +33,13 @@ mixin PopOnSignIn<T extends StatefulWidget> on State<T> {
 
 /// Gate for actions that need an account. Guests see a short sheet; returns
 /// true when the person is signed in afterwards.
+///
+/// Sign in and Create account open full screen on the ROOT navigator. The page that asked (a listing, a profile)
+/// lives in the website's content navigator, so pushing there would show the sign in screen inside that page,
+/// under the top bar and between the sidebars.
 Future<bool> requireAuth(BuildContext context, {String reason = 'Sign in to continue.'}) async {
   if (session.signedIn) return true;
+  final root = Navigator.of(context, rootNavigator: true);
   await showAppSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -44,27 +50,24 @@ Future<bool> requireAuth(BuildContext context, {String reason = 'Sign in to cont
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Sign in to continue', style: sheetContext.text.headlineSmall),
-            const SizedBox(height: Space.sm),
-            Text(reason, style: sheetContext.text.bodyLarge?.copyWith(color: sheetContext.palette.muted)),
+            SheetHeading(icon: AppIcons.lock, title: 'Sign in to continue', message: reason),
             const SizedBox(height: Space.xl),
-            AppButton(
-              label: 'Sign in',
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
-              },
-            ),
-            const SizedBox(height: Space.md),
-            AppButton(
-              label: 'Create account',
-              variant: AppButtonVariant.outlined,
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const RegistrationScreen(mode: WizardMode.email)),
-                );
-              },
+            SheetActions(
+              primary: AppButton(
+                label: 'Sign in',
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  root.push(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+                },
+              ),
+              secondary: AppButton(
+                label: 'Create account',
+                variant: AppButtonVariant.outlined,
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  root.push(MaterialPageRoute<void>(builder: (_) => const RegistrationScreen(mode: WizardMode.email)));
+                },
+              ),
             ),
           ],
         ),

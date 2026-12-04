@@ -1,0 +1,16 @@
+<!-- Dashboard: Authentication > Emails > Templates > Confirm sign up
+     Subject:  {{ .Token }} is your UNI-SHOP code
+     Paste everything below this comment as the message body. -->
+<!doctype html>
+<html>
+<body style="margin:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#142033">
+  <div style="max-width:480px;margin:0 auto;padding:32px 24px">
+    <div style="font-size:22px;font-weight:800;letter-spacing:-0.4px"><span style="color:#142033">Uni</span><span style="color:#FF7A00">-Shop</span></div>
+    <h1 style="font-size:24px;line-height:1.2;font-weight:800;margin:24px 0 8px">Verify your email</h1>
+    <p style="font-size:16px;line-height:1.45;font-weight:500">Enter this code in the app. It expires in 10 minutes and works once.</p>
+    <p style="font-size:32px;font-weight:800;letter-spacing:8px;margin:24px 0">{{ .Token }}</p>
+    <p style="font-size:14px;line-height:1.45;color:#566376">If you did not ask for this, you can ignore this email.</p>
+    <p style="margin-top:32px;font-size:12px;line-height:1.4;color:#566376">Powered By MTech Systems</p>
+  </div>
+</body>
+</html>

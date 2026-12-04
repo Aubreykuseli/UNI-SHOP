@@ -17,6 +17,7 @@ import '../home/presentation/no_results_suggestions.dart';
 import 'filters_sheet.dart';
 import 'university_filter.dart';
 import '../../core/ui/app_scaffold.dart';
+import '../../web/web_layout.dart';
 import '../../core/realtime/topic_bus.dart';
 
 /// Debounced search with suggestions, recent searches and the full filter set.
@@ -149,6 +150,10 @@ class _SearchScreenState extends State<SearchScreen> {
     final p = context.palette;
     final showDropdown = _focus.hasFocus && _typing;
     final count = _filters.activeCount;
+    // On the website the search box only shows when search was opened from the search icon in the top bar, and
+    // the university picker lives in Filters. Category results show just the results and the filter button.
+    final web = WebEmbed.embedded(context);
+    final showSearch = !web || widget.autofocus;
     return AppScaffold(
       showBanner: false,
       floatingActionButton: _showTop
@@ -167,7 +172,9 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.sm, Space.sm, Space.sm, Space.sm),
             child: Row(children: [
-              IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+              if (!web || Navigator.of(context).canPop()) IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+              if (!showSearch) Expanded(child: Padding(padding: const EdgeInsets.only(left: Space.md), child: Text(widget.title ?? 'Results', style: context.text.titleLarge))),
+              if (showSearch)
               Expanded(
                 child: TextField(
                   controller: _text,
@@ -201,13 +208,14 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-                      child: Text(formatCount(count), style: context.text.labelMedium?.copyWith(color: p.onAccent, fontSize: 11)),
+                      child: Text(formatCount(count), style: context.text.labelSmall?.copyWith(color: p.onAccent)),
                     ),
                   ),
               ]),
             ]),
           ),
           const NetworkBanner(),
+          if (!web)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
             child: UniversityFilterField(
@@ -235,7 +243,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     },
                     onClearRecent: () async {
                       await _prefs.remove(_recentKey);
-                      setState(() => _recent = const []);
+                      setState(() { _recent = const []; });
                     },
                   )
                 : RefreshIndicator(

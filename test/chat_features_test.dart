@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uni_shop/core/services/presence_service.dart';
+import 'package:uni_shop/core/utils/formatters.dart';
 import 'package:uni_shop/features/chat/chat_bubbles.dart';
 import 'package:uni_shop/features/chat/chat_repository.dart';
 
@@ -54,7 +55,9 @@ void main() {
     test('day chips', () {
       expect(dayLabel(DateTime(2026, 11, 28, 1), now), 'Today');
       expect(dayLabel(DateTime(2026, 11, 27, 23), now), 'Yesterday');
-      expect(dayLabel(DateTime(2026, 11, 1), now), '1 Nov 2026');
+      expect(dayLabel(DateTime(2026, 11, 25), now), 'Wednesday');
+      expect(dayLabel(DateTime(2026, 11, 1), now), '1 Nov');
+      expect(dayLabel(DateTime(2025, 11, 1), now), '1 Nov 2025');
     });
 
     test('last seen', () {

@@ -7,15 +7,41 @@ import '../../core/ui/icons.dart';
 import '../auth/data/catalog_repository.dart';
 import '../auth/data/models.dart';
 import '../auth/presentation/registration/pickers.dart';
+import '../../core/ui/app_spinner.dart';
+
+/// The university picked on Home. One value shared by the Home page and the website's left sidebar,
+/// so choosing a university in the sidebar filters Home, and the other way round.
+class UniversityFilterState extends ChangeNotifier {
+  UniversityFilterState._();
+  static final UniversityFilterState instance = UniversityFilterState._();
+
+  String? _id;
+  String? _name;
+
+  String? get id => _id;
+  String? get name => _name;
+
+  /// Null means "All universities".
+  void set(College? c) {
+    final id = c?.id;
+    if (id == _id) return;
+    _id = id;
+    _name = c?.name;
+    notifyListeners();
+  }
+}
 
 /// A dropdown-style field that opens a searchable list of universities and colleges.
 /// Reports the chosen college, or null when "All universities" is picked or the filter is cleared.
 class UniversityFilterField extends StatefulWidget {
-  const UniversityFilterField({super.key, required this.collegeId, required this.collegeName, required this.onChanged});
+  const UniversityFilterField({super.key, required this.collegeId, required this.collegeName, required this.onChanged, this.compact = false});
 
   final String? collegeId;
   final String? collegeName;
   final ValueChanged<College?> onChanged;
+
+  /// Icon only (the slim tablet sidebar).
+  final bool compact;
 
   @override
   State<UniversityFilterField> createState() => _UniversityFilterFieldState();
@@ -54,6 +80,29 @@ class _UniversityFilterFieldState extends State<UniversityFilterField> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final has = widget.collegeId != null;
+    if (widget.compact) {
+      return Semantics(
+        button: true,
+        label: 'University filter, ${has ? widget.collegeName : 'all universities'}',
+        excludeSemantics: true,
+        child: Tooltip(
+          message: has ? (widget.collegeName ?? 'University') : 'All universities',
+          child: InkWell(
+            borderRadius: Radii.rMd,
+            onTap: _open,
+            child: Container(
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: Radii.rMd,
+                border: Border.all(color: has ? p.link : Colors.transparent, width: 1.5),
+              ),
+              child: AppIcon(AppIcons.cap, size: 22, color: has ? p.link : p.ink),
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       button: true,
       label: 'University filter, ${has ? widget.collegeName : 'all universities'}',
@@ -80,7 +129,7 @@ class _UniversityFilterFieldState extends State<UniversityFilterField> {
               ),
             ),
             if (_loading)
-              const Padding(padding: EdgeInsets.symmetric(horizontal: Space.lg), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)))
+              const Padding(padding: EdgeInsets.symmetric(horizontal: Space.lg), child: AppSpinner(size: 18))
             else if (has)
               IconButton(
                 tooltip: 'Clear university filter',

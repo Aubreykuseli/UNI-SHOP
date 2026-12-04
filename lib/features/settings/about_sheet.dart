@@ -23,7 +23,7 @@ class AboutSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const BrandLockup(markHeight: 56, fontSize: 30, stacked: true),
+          const BrandLockup(markHeight: 56, fontSize: AppType.brandLarge, stacked: true),
           const SizedBox(height: Space.md),
           Text(
             'The student marketplace for Malawian colleges and universities.',

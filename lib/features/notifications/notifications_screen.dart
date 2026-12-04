@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/services/action_queue.dart';
@@ -17,6 +18,7 @@ import '../home/presentation/top_bar_actions.dart';
 import 'notification_prefs_screen.dart';
 import 'notifications_repository.dart';
 import '../../core/ui/app_scaffold.dart';
+import '../../core/ui/app_spinner.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -130,7 +132,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  String _icon(String type) => switch (type) {
+  String _icon(AppNotification n) => switch (n.data['kind']) {
+        'recommendation' => AppIcons.heart,
+        'save' => AppIcons.bookmark,
+        'review' => AppIcons.star,
+        _ => _typeIcon(n.type),
+      };
+
+  String _typeIcon(String type) => switch (type) {
         'message' => AppIcons.message,
         'billing' || 'reminder' => AppIcons.card,
         'verification' => AppIcons.shieldCheck,
@@ -146,7 +155,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         title: Text('Alerts', style: context.text.titleLarge),
         centerTitle: false,
         // A tab has nothing to go back to; opened from a menu or a tapped alert it does.
-        leading: Navigator.of(context).canPop() ? IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)) : null,
+        automaticallyImplyLeading: false,
+        leading: Navigator.of(context).canPop() ? appBarBack(context) : null,
         actions: [
           if (hasUnread) IconButton(tooltip: 'Mark all read', onPressed: _markAll, icon: AppIcon(AppIcons.check, color: p.ink)),
           IconButton(
@@ -167,14 +177,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             : _error
                 ? ScrollableCenter(child: StateMessage.loadFailed(what: 'alerts', onRetry: _load))
                 : _items.isEmpty
-                    ? ScrollableCenter(child: StateMessage(icon: AppIcons.bell, title: 'You are all caught up', message: 'Messages, payments and verification updates will show up here.'))
+                    ? ScrollableCenter(child: StateMessage(icon: AppIcons.bell, title: 'You are all caught up', message: 'Recommendations, saves, reviews, payments and verification updates will show up here.'))
                     : ListView.separated(
                         controller: _scroll,
                         physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: _items.length + (_loadingMore ? 1 : 0),
                         separatorBuilder: (_, __) => const Divider(),
                         itemBuilder: (_, i) {
-                          if (i >= _items.length) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: CircularProgressIndicator(strokeWidth: 2.6)));
+                          if (i >= _items.length) return const Padding(padding: EdgeInsets.all(Space.lg), child: Center(child: AppSpinner()));
                           final n = _items[i];
                           return Dismissible(
                             key: ValueKey(n.id),
@@ -210,7 +220,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         width: 40,
                                         decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border)),
                                         alignment: Alignment.center,
-                                        child: AppIcon(_icon(n.type), size: 20, color: p.primary),
+                                        child: AppIcon(_icon(n), size: 20, color: p.primary),
                                       ),
                                       const SizedBox(width: Space.md),
                                       Expanded(

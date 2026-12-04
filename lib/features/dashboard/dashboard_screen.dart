@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/di/service_locator.dart';
@@ -36,7 +36,7 @@ import '../../core/config/app_config.dart';
 
 /// The seller dashboard: how listings are doing this period against the one before,
 /// the state of the account (plan, verification, reputation) and the shortcuts a seller needs.
-/// Everything comes from one database call (seller_dashboard) and refreshes every minute.
+/// Everything comes from one database call (seller_dashboard) and refreshes every few seconds.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
@@ -58,8 +58,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _load();
-    // Counters (views, messages) refresh every minute; everything else the moment it changes.
-    _timer = Timer.periodic(const Duration(seconds: 60), (_) => _load(silent: true));
+    // Counters (views, contact clicks, saves, chats, shares) refresh every few seconds while the dashboard is open;
+    // everything else the moment it changes.
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _load(silent: true, withBilling: false));
     _live = liveRefresh({Topic.listings, Topic.billing, Topic.deals, Topic.reviews}, () => _load(silent: true));
   }
 
@@ -70,7 +71,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
-  Future<void> _load({bool silent = false}) async {
+  Future<void> _load({bool silent = false, bool withBilling = true}) async {
     if (!(session.profile?.isSeller ?? false)) return;
     if (!silent) {
       setState(() {
@@ -82,7 +83,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final res = await _client.rpc('seller_dashboard', params: {'p_days': _days});
       BillingSummary? billing;
       try {
-        billing = await locator<BillingRepository>().summary();
+        if (withBilling) billing = await locator<BillingRepository>().summary();
       } catch (_) {/* the plan card is optional */}
       if (!mounted) return;
       setState(() {
@@ -120,7 +121,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           appBar: AppBar(
             title: Text('Dashboard', style: context.text.titleLarge),
             centerTitle: false,
-            leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+            automaticallyImplyLeading: false,
+        leading: appBarBack(context),
           ),
           body: SafeArea(
             child: !isSeller || profile == null

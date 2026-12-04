@@ -20,9 +20,11 @@ import '../../data/models.dart';
 import 'password_strength_meter.dart';
 import 'pickers.dart';
 import 'registration_controller.dart';
+import 'registration_widgets.dart';
 import 'user_avatar.dart';
 import 'verification_panel.dart';
 import '../../../../core/ui/sheets.dart';
+import '../../../../core/ui/app_spinner.dart';
 
 class _StepShell extends StatelessWidget {
   const _StepShell({required this.formKey, required this.children});
@@ -75,25 +77,78 @@ class _DetailsStepState extends State<DetailsStep> {
           icon: AppIcons.mail,
           initialValue: c.email,
           keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
+          textInputAction: TextInputAction.done,
           autofillHints: const [AutofillHints.email],
           validator: Validators.email,
           onChanged: c.setEmail,
         ),
       ],
-      _gap,
+    ]);
+  }
+}
+
+// 1b. How they will use the app, and their phone --------------------------------
+class AboutStep extends StatefulWidget {
+  const AboutStep({super.key, required this.c, required this.formKey});
+  final RegistrationController c;
+  final GlobalKey<FormState> formKey;
+
+  @override
+  State<AboutStep> createState() => _AboutStepState();
+}
+
+class _AboutStepState extends State<AboutStep> {
+  RegistrationController get c => widget.c;
+
+  @override
+  Widget build(BuildContext context) {
+    return _StepShell(formKey: widget.formKey, children: [
+      // Choose the path first: it decides which steps come next.
+      FormField<AppRole>(
+        initialValue: c.role,
+        validator: (_) => c.role == null ? 'Choose how you will use UNI-SHOP.' : null,
+        builder: (state) => RolePicker(
+          value: c.role,
+          errorText: state.errorText,
+          onChanged: (r) {
+            setState(() => c.role = r);
+            c.notify();
+            state.didChange(r);
+          },
+        ),
+      ),
+      const SizedBox(height: Space.lg),
       AppTextField(
         label: 'Phone number',
         icon: AppIcons.phone,
         initialValue: c.phone,
         hint: '0888 123 456',
         keyboardType: TextInputType.phone,
-        textInputAction: TextInputAction.next,
+        textInputAction: TextInputAction.done,
         autofillHints: const [AutofillHints.telephoneNumber],
         validator: Validators.phone,
         onChanged: (v) => c.phone = v,
       ),
-      _gap,
+    ]);
+  }
+}
+
+// 1c. Gender, birth date and username ------------------------------------------
+class IdentityStep extends StatefulWidget {
+  const IdentityStep({super.key, required this.c, required this.formKey});
+  final RegistrationController c;
+  final GlobalKey<FormState> formKey;
+
+  @override
+  State<IdentityStep> createState() => _IdentityStepState();
+}
+
+class _IdentityStepState extends State<IdentityStep> {
+  RegistrationController get c => widget.c;
+
+  @override
+  Widget build(BuildContext context) {
+    return _StepShell(formKey: widget.formKey, children: [
       GenderField(value: c.gender, onSelected: (g) => setState(() => c.gender = g)),
       _gap,
       BirthDateField(value: c.dateOfBirth, onSelected: (d) => setState(() => c.dateOfBirth = d)),
@@ -285,50 +340,37 @@ class _UniversityStepState extends State<UniversityStep> {
                 label: 'Try again',
                 variant: AppButtonVariant.outlined,
                 expand: false,
-                onPressed: () => setState(() => _future = locator<CatalogRepository>().colleges(refresh: true)),
+                onPressed: () => setState(() { _future = locator<CatalogRepository>().colleges(refresh: true); }),
               ),
             ],
           );
         }
         final colleges = snap.data!;
         return _StepShell(formKey: widget.formKey, children: [
-          SelectField<College>(
-            label: 'University or college',
-            icon: AppIcons.cap,
-            value: c.college,
-            display: (x) => x.label,
-            emptyError: 'Choose your university or college.',
-            onOpen: (ctx) => showSearchSheet<College>(
-              ctx,
-              title: 'University or college',
-              items: colleges,
-              labelOf: (x) => x.label,
-              selected: c.college,
+          FormField<bool>(
+            validator: (_) {
+              if (c.college == null) return 'Choose your university or college.';
+              if (c.campus == null) return 'Choose your campus.';
+              return null;
+            },
+            builder: (state) => CollegePicker(
+              colleges: colleges,
+              selectedCollege: c.college,
+              selectedCampus: c.campus,
+              errorText: state.errorText,
+              onCollege: (x) {
+                setState(() {
+                  if (c.college?.id != x.id) c.campus = null;
+                  c.college = x;
+                  if (x.campuses.length == 1) c.campus = x.campuses.first;
+                });
+                state.didChange(true);
+              },
+              onCampus: (x) {
+                setState(() => c.campus = x);
+                state.didChange(true);
+              },
             ),
-            onSelected: (x) => setState(() {
-              if (c.college?.id != x.id) c.campus = null;
-              c.college = x;
-              if (x.campuses.length == 1) c.campus = x.campuses.first;
-            }),
-          ),
-          _gap,
-          SelectField<Campus>(
-            key: ValueKey('campus-${c.college?.id}-${c.campus?.id}'),
-            label: 'Campus',
-            icon: AppIcons.mapPin,
-            value: c.campus,
-            display: (x) => x.city == null ? x.name : '${x.name}, ${x.city}',
-            enabled: c.college != null,
-            emptyError: c.college == null ? 'Choose a university first.' : 'Choose your campus.',
-            onOpen: (ctx) => showSearchSheet<Campus>(
-              ctx,
-              title: 'Campus',
-              items: c.college!.campuses,
-              labelOf: (x) => x.name,
-              subtitleOf: (x) => x.city,
-              selected: c.campus,
-            ),
-            onSelected: (x) => setState(() => c.campus = x),
           ),
         ]);
       },
@@ -338,9 +380,12 @@ class _UniversityStepState extends State<UniversityStep> {
 
 // 6. Profile details ---------------------------------------------------------
 class ProfileStep extends StatefulWidget {
-  const ProfileStep({super.key, required this.c, required this.formKey});
+  const ProfileStep({super.key, required this.c, required this.formKey, this.onSkip});
   final RegistrationController c;
   final GlobalKey<FormState> formKey;
+
+  /// Moves on without a photo or bio ("Skip for now").
+  final VoidCallback? onSkip;
 
   @override
   State<ProfileStep> createState() => _ProfileStepState();
@@ -356,6 +401,7 @@ class _ProfileStepState extends State<ProfileStep> {
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.md), child: SheetHeading(icon: AppIcons.camera, title: 'Add a photo')),
           ListTile(
             leading: AppIcon(AppIcons.camera, color: ctx.palette.ink),
             title: Text('Take a photo', style: ctx.text.titleMedium),
@@ -372,7 +418,7 @@ class _ProfileStepState extends State<ProfileStep> {
     if (source == null) return;
     setState(() => _picking = true);
     try {
-      final bytes = await ImagePipeline.pick(source, maxEdge: 512, targetBytes: 90 * 1024, camera: CameraDevice.front);
+      final bytes = await ImagePipeline.pick(source, camera: CameraDevice.front);
       if (bytes != null) setState(() => c.avatar = bytes);
     } catch (e) {
       if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
@@ -384,25 +430,77 @@ class _ProfileStepState extends State<ProfileStep> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final t = context.text;
+    final hasPhoto = c.avatar != null;
+    final first = c.fullName.trim().split(RegExp(r'\s+')).first;
+    final nothingYet = !hasPhoto && c.bio.trim().isEmpty;
     return _StepShell(formKey: widget.formKey, children: [
-      Row(children: [
-        UserAvatar(name: c.fullName, bytes: c.avatar, size: 76),
-        const SizedBox(width: Space.lg),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Profile photo', style: context.text.titleMedium),
-            Text('Optional. Helps people trust you.', style: context.text.bodySmall),
-            const SizedBox(height: Space.sm),
-            AppButton(
-              label: c.avatar == null ? 'Add photo' : 'Change photo',
-              variant: AppButtonVariant.outlined,
-              expand: false,
-              loading: _picking,
-              leading: AppIcon(AppIcons.camera, size: 18, color: p.ink),
-              onPressed: _pickPhoto,
+      // Live preview: the circle updates the moment a photo is chosen.
+      Center(
+        child: Semantics(
+          button: true,
+          label: hasPhoto ? 'Change profile photo' : 'Add profile photo',
+          excludeSemantics: true,
+          child: GestureDetector(
+            onTap: _picking ? null : _pickPhoto,
+            child: SizedBox(
+              width: 148,
+              height: 148,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: hasPhoto ? p.primary : p.border, width: 3)),
+                      child: AnimatedSwitcher(
+                        duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
+                        transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(anim), child: child)),
+                        child: UserAvatar(key: ValueKey(c.avatar?.length ?? 0), name: c.fullName, bytes: c.avatar, size: 132),
+                      ),
+                    ),
+                  ),
+                  if (_picking) const Positioned.fill(child: Center(child: AppSpinner())),
+                  Positioned(
+                    right: 2,
+                    bottom: 2,
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: p.accent, border: Border.all(color: p.bg, width: 3)),
+                      child: AppIcon(hasPhoto ? AppIcons.pencil : AppIcons.camera, size: 20, color: p.onAccent),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ]),
+          ),
         ),
+      ),
+      const SizedBox(height: Space.lg),
+      Center(
+        child: Text(
+          hasPhoto ? (first.isEmpty ? 'Looking good!' : 'Looking good, $first!') : 'People trust sellers and buyers with a real photo.',
+          textAlign: TextAlign.center,
+          style: t.bodyMedium?.copyWith(color: p.muted),
+        ),
+      ),
+      const SizedBox(height: Space.md),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        AppButton(
+          label: hasPhoto ? 'Change photo' : 'Add photo',
+          variant: AppButtonVariant.outlined,
+          expand: false,
+          compact: true,
+          loading: _picking,
+          leading: AppIcon(AppIcons.camera, size: 18, color: p.ink),
+          onPressed: _pickPhoto,
+        ),
+        if (hasPhoto) ...[
+          const SizedBox(width: Space.sm),
+          TextButton(onPressed: () => setState(() => c.avatar = null), child: const Text('Remove')),
+        ],
       ]),
       const SizedBox(height: Space.xl),
       AppTextField(
@@ -416,50 +514,20 @@ class _ProfileStepState extends State<ProfileStep> {
         validator: Validators.bio,
         moderated: true,
         onFlagChanged: (f) => c.setFlag('bio', f),
-        onChanged: (v) => c.bio = v,
+        onChanged: (v) {
+          final before = c.bio.trim().isEmpty;
+          c.bio = v;
+          if (before != v.trim().isEmpty) setState(() {});
+        },
       ),
-      const SizedBox(height: Space.xl),
-      Text('I want to', style: context.text.titleMedium),
-      const SizedBox(height: Space.md),
-      FormField<AppRole>(
-        initialValue: c.role,
-        validator: (_) => c.role == null ? 'Choose how you will use UNI-SHOP.' : null,
-        builder: (state) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          RoleCard(
-            icon: AppIcons.bag,
-            title: 'Buy',
-            body: 'Browse listings, message sellers and save favourites. No extra setup.',
-            selected: c.role == AppRole.buyer,
-            onTap: () {
-              setState(() => c.role = AppRole.buyer);
-              c.notify();
-              state.didChange(AppRole.buyer);
-            },
-          ),
-          const SizedBox(height: Space.md),
-          RoleCard(
-            icon: AppIcons.store,
-            title: 'Sell',
-            body: 'Post products and services. Your first ${AppConfig.freeListingLimit} listings are free. You can still buy.',
-            selected: c.role == AppRole.seller,
-            onTap: () {
-              setState(() => c.role = AppRole.seller);
-              c.notify();
-              state.didChange(AppRole.seller);
-            },
-          ),
-          if (state.hasError)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.sm),
-              child: Text(state.errorText!, style: context.text.bodySmall?.copyWith(color: p.error, fontWeight: FontWeight.w700)),
-            ),
-        ]),
-      ),
-      if (c.role == AppRole.seller) ...[
-        const SizedBox(height: Space.xl),
-        Text('Seller details', style: context.text.titleLarge),
+      if (nothingYet && widget.onSkip != null) ...[
         const SizedBox(height: Space.md),
-        SellerFields(c: c),
+        Center(
+          child: TextButton(
+            onPressed: widget.onSkip,
+            child: const Text('Skip for now'),
+          ),
+        ),
       ],
     ]);
   }
@@ -581,7 +649,7 @@ class _SellerFieldsState extends State<SellerFields> {
                 label: 'Try again',
                 variant: AppButtonVariant.outlined,
                 expand: false,
-                onPressed: () => setState(() => _future = locator<CatalogRepository>().categories(refresh: true)),
+                onPressed: () => setState(() { _future = locator<CatalogRepository>().categories(refresh: true); }),
               ),
             ]);
           }

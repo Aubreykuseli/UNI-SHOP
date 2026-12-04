@@ -137,7 +137,8 @@ class BillingRepository {
       'plan_id': planId,
       'operator_ref_id': operator.refId,
       'operator_name': operator.name,
-      'mobile': mobile,
+      // The nine digits without +265 or a leading 0 (999123456), which is the form the server and PayChangu use.
+      'mobile': mobile.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^(00)?265'), '').replaceFirst(RegExp(r'^0'), ''),
     });
     return (res.data as Map)['payment_id'] as String;
   }

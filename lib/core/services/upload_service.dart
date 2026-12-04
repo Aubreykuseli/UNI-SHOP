@@ -34,7 +34,7 @@ class UploadService {
     required String path,
     required Uint8List bytes,
     String contentType = 'image/jpeg',
-    int cacheSeconds = 31536000,
+    int cacheSeconds = 0,
     bool upsert = true,
     void Function(int sent, int total)? onProgress,
     UploadToken? token,

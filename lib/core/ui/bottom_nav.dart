@@ -142,10 +142,9 @@ class _NavButton extends StatelessWidget {
                     child: AnimatedDefaultTextStyle(
                       duration: fast,
                       style: context.text.labelMedium!.copyWith(
-                        fontSize: 11.5,
                         height: 1.1,
                         color: color,
-                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
                       ),
                       child: Text(slot.label),
                     ),

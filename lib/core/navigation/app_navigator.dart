@@ -24,10 +24,32 @@ abstract final class AppNavigator {
   /// the same tab twice still fires.
   static final ValueNotifier<TabRequest?> tabRequest = ValueNotifier<TabRequest?>(null);
 
+  /// Web desktop: the navigator inside the shell's content area. Pages opened from links, alerts and
+  /// buttons go here so the top bar and sidebars stay on screen. Null on phones.
+  static GlobalKey<NavigatorState>? contentKey;
+  static NavigatorState? get contentNav => contentKey?.currentState;
+
+  /// The navigator new pages should be pushed on: the content area when there is one, else the root.
+  static NavigatorState? get activeNav => contentNav ?? key.currentState;
+
   /// Closes every page on top of the shell and shows the given tab.
   static void goToTab(int tab) {
     key.currentState?.popUntil((r) => r.isFirst);
+    contentNav?.popUntil((r) => r.isFirst);
     tabRequest.value = TabRequest(tab);
+  }
+
+  /// Fires each time the Browse tab should put the cursor in its search field.
+  static final ValueNotifier<int> browseSearchFocus = ValueNotifier<int>(0);
+
+  /// Set when focus was asked for before the Browse tab existed (it is built the first time it is opened).
+  static bool browseSearchPending = false;
+
+  /// Shows the Browse tab and focuses its search field.
+  static void openBrowseSearch() {
+    browseSearchPending = true;
+    goToTab(tabBrowse);
+    browseSearchFocus.value++;
   }
 
   static bool _ready = false;
@@ -53,7 +75,7 @@ abstract final class AppNavigator {
   }
 
   static void open(Map<String, dynamic> data) {
-    final nav = key.currentState;
+    final nav = activeNav;
     if (nav == null) return;
     final route = data['route']?.toString();
     Widget? page;

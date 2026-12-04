@@ -7,6 +7,15 @@ import '../../../../core/utils/formatters.dart';
 import '../../data/models.dart';
 import '../../../../core/ui/sheets.dart';
 
+String _pickerIcon(String title) {
+  final t = title.toLowerCase();
+  if (t.contains('gender')) return AppIcons.users;
+  if (t.contains('categor')) return AppIcons.grid;
+  if (t.contains('campus')) return AppIcons.mapPin;
+  if (t.contains('universit') || t.contains('college')) return AppIcons.cap;
+  return AppIcons.search;
+}
+
 /// Small pick-one sheet without a search box, for short lists.
 Future<T?> showChoiceSheet<T>(
   BuildContext context, {
@@ -23,7 +32,7 @@ Future<T?> showChoiceSheet<T>(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.xl, Space.sm),
-            child: Text(title, style: sheetContext.text.titleLarge),
+            child: SheetHeading(icon: _pickerIcon(title), title: title, small: true),
           ),
           for (final item in items)
             ListTile(
@@ -125,7 +134,7 @@ Future<T?> showSearchSheet<T>(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(title, style: context.text.titleLarge),
+                        SheetHeading(icon: _pickerIcon(title), title: title, small: true),
                         const SizedBox(height: Space.md),
                         TextField(
                           onChanged: (v) => setState(() => query = v),
@@ -185,9 +194,12 @@ class SelectField<T> extends FormField<T> {
     required ValueChanged<T> onSelected,
     String? emptyError,
     bool enabled = true,
+
+    /// An optional field is never an error when empty (for example the subcategory of a listing).
+    bool optional = false,
   }) : super(
           initialValue: value,
-          validator: (v) => v == null ? (emptyError ?? 'Choose an option.') : null,
+          validator: (v) => (v == null && !optional) ? (emptyError ?? 'Choose an option.') : null,
           builder: (state) {
             final context = state.context;
             final p = context.palette;

@@ -3,13 +3,14 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:convert';
 
 import '../../core/di/service_locator.dart';
+import '../../web/web_layout.dart';
 import '../../core/services/action_queue.dart';
 import '../../core/services/network_status.dart';
 import '../../core/services/presence_service.dart';
@@ -32,15 +33,20 @@ import '../listings/report_sheet.dart';
 import '../profile/presentation/public_profile_screen.dart';
 import 'chat_bubbles.dart';
 import 'chat_composer.dart';
+import 'chat_delete.dart';
 import 'chat_repository.dart';
 import 'emoji_panel.dart';
 import 'payment_warning.dart';
 import 'voice_recorder.dart';
 import '../../core/ui/net_image.dart';
+import '../../core/ui/app_spinner.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.conversationId});
+  const ChatScreen({super.key, required this.conversationId, this.onClosed});
   final String conversationId;
+
+  /// Website messages pane: called after the chat is deleted so the pane can go back to "Select a conversation".
+  final VoidCallback? onClosed;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -268,6 +274,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       widget.conversationId,
       onMessage: (row, event) {
         if (!mounted || row.isEmpty) return;
+        if (event == PostgresChangeEvent.delete) {
+          // The sender deleted a message: it disappears here at once.
+          final id = row['id'] as String?;
+          if (id != null) {
+            setState(() => _messages.removeWhere((m) => m.id == id));
+            _repo.cacheMessages(widget.conversationId, _messages);
+          }
+          return;
+        }
         final msg = ChatMessage.fromMap(row);
         setState(() {
           final i = _messages.indexWhere((m) => m.id == msg.id);
@@ -520,14 +535,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _pickCamera() => _guard(() async {
-        final bytes = await ImagePipeline.pick(ImageSource.camera, maxEdge: 1600, targetBytes: 400 * 1024);
-        if (bytes != null) await _sendMedia(kind: 'image', bytes: bytes, ext: 'jpg', mime: 'image/jpeg');
+        final bytes = await ImagePipeline.pick(ImageSource.camera);
+        if (bytes != null) {
+          final kind = ImageKind.sniff(bytes);
+          await _sendMedia(kind: 'image', bytes: bytes, ext: kind.ext, mime: kind.mime);
+        }
       }, 'chat_camera');
 
   Future<void> _pickGallery() => _guard(() async {
         final many = await ImagePipeline.pickChatImages(limit: 5);
         for (final b in many) {
-          await _sendMedia(kind: 'image', bytes: b, ext: 'jpg', mime: 'image/jpeg');
+          final kind = ImageKind.sniff(b);
+          await _sendMedia(kind: 'image', bytes: b, ext: kind.ext, mime: kind.mime);
         }
       }, 'chat_gallery');
 
@@ -566,6 +585,75 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     Haptic.tap();
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) showAppSnack(context, 'Message copied.');
+  }
+
+  /// Long press (or right click) on a bubble: copy a text, delete one of my own messages.
+  Future<void> _messageMenu(ChatMessage m) async {
+    final mine = m.senderId == _repo.myId;
+    final canDelete = mine && !m.pending;
+    final actions = [
+      if (m.isText && (m.body ?? '').isNotEmpty) const MessageAction('copy', 'Copy', AppIcons.copy),
+      if (m.failed) const MessageAction('discard', 'Discard unsent message', AppIcons.trash, destructive: true),
+      if (canDelete) const MessageAction('delete', 'Delete for everyone', AppIcons.trash, destructive: true),
+    ];
+    if (actions.isEmpty) return;
+    Haptic.tap();
+    final choice = await showMessageActions(context, actions);
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'copy':
+        await _copy(m);
+      case 'discard':
+        setState(() => _messages.removeWhere((x) => x.id == m.id));
+      case 'delete':
+        await _deleteMessage(m);
+    }
+  }
+
+  Future<void> _deleteMessage(ChatMessage m) async {
+    final what = switch (m.kind) { 'image' => 'photo', 'voice' => 'voice message', 'file' => 'document', _ => 'message' };
+    final ok = await confirmDelete(context, title: 'Delete this $what?', message: 'It will be removed for you and for ${_header?.otherName ?? 'the other person'}. This cannot be undone.');
+    if (!ok || !mounted) return;
+    final index = _messages.indexWhere((x) => x.id == m.id);
+    setState(() => _messages.removeWhere((x) => x.id == m.id));
+    try {
+      await _repo.deleteMessage(m.id);
+      _repo.cacheMessages(widget.conversationId, _messages);
+      ChatListEvents.changed.value++; // the list may show a different last message now
+      if (mounted) showAppSnack(context, 'Deleted.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _messages.insert(index < 0 ? 0 : index.clamp(0, _messages.length), m)); // put it back
+      showAppSnack(context, friendlyMessage(e), isError: true);
+    }
+  }
+
+  Future<void> _deleteChat() async {
+    final name = _header?.otherName ?? 'this person';
+    final ok = await confirmDelete(
+      context,
+      title: 'Delete this chat?',
+      message: 'All messages with $name are removed from your account. $name keeps their copy. If they write again, the chat comes back with only the new messages.',
+      action: 'Delete chat',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _repo.deleteChat(widget.conversationId);
+      ChatListEvents.changed.value++;
+      if (!mounted) return;
+      showAppSnack(context, 'Chat deleted.');
+      if (WebEmbed.embedded(context) && !Navigator.of(context).canPop()) {
+        setState(() {
+          _messages.clear();
+          _header = null;
+        });
+        widget.onClosed?.call();
+      } else {
+        Navigator.of(context).maybePop();
+      }
+    } catch (e) {
+      if (mounted) showAppSnack(context, friendlyMessage(e), isError: true);
+    }
   }
 
   Future<void> _toggleBlock() async {
@@ -607,7 +695,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       child: AppScaffold(
         appBar: AppBar(
           titleSpacing: 0,
-          leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+          automaticallyImplyLeading: false,
+          leading: appBarBack(context),
           title: h == null
               ? const SizedBox.shrink()
               : InkWell(
@@ -624,7 +713,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         if (status.isNotEmpty)
                           Semantics(
                             liveRegion: _otherTyping || _otherRecording,
-                            child: Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: live ? p.link : p.muted, fontWeight: live ? FontWeight.w700 : FontWeight.w400)),
+                            child: Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.text.bodySmall?.copyWith(color: live ? p.link : p.muted, fontWeight: live ? FontWeight.w700 : FontWeight.w500)),
                           ),
                       ]),
                     ),
@@ -637,18 +726,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 icon: AppIcon(AppIcons.more, color: p.ink),
                 onSelected: (v) {
                   if (v == 'block') _toggleBlock();
+                  if (v == 'delete_chat') _deleteChat();
                   if (v == 'report') showReportSheet(context, targetType: 'user', targetId: h.otherId, title: 'Report ${h.otherName}');
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'block', child: Text(h.iBlocked ? 'Unblock' : 'Block')),
                   const PopupMenuItem(value: 'report', child: Text('Report')),
+                  const PopupMenuItem(value: 'delete_chat', child: Text('Delete chat')),
                 ],
               ),
           ],
         ),
         body: SafeArea(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: AppSpinner())
               : _error
                   ? StateMessage.loadFailed(what: 'this chat', onRetry: _load)
                   : Column(children: [
@@ -677,7 +768,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                     final i = _otherTyping ? rawIndex - 1 : rawIndex;
                                     if (i >= _messages.length) {
                                       // The oldest end of the thread: a spinner while older messages load.
-                                      if (_more) return const Padding(padding: EdgeInsets.all(Space.md), child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.6))));
+                                      if (_more) return const Padding(padding: EdgeInsets.all(Space.md), child: Center(child: AppSpinner(size: 24)));
                                       return const SizedBox(height: Space.sm);
                                     }
                                     final m = _messages[i];
@@ -692,7 +783,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                         tightBelow: newer != null && newer.senderId == m.senderId && _sameDay(newer.createdAt, m.createdAt),
                                         repo: _repo,
                                         onRetry: m.failed ? () => _retry(m) : null,
-                                        onLongPress: m.isText ? () => _copy(m) : null,
+                                        onLongPress: () => _messageMenu(m),
                                       ),
                                     ]);
                                   },

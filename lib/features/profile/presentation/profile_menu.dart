@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/di/service_locator.dart';
+import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/icons.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../web/web_zoom.dart';
 import '../../auth/data/models.dart';
 import '../../auth/presentation/registration/registration_controller.dart';
 import '../../auth/presentation/registration/registration_screen.dart';
@@ -21,8 +23,12 @@ import 'sign_out_sheet.dart';
 /// Opens the account dropdown under the avatar in the top bar.
 ///
 /// One flat list, each link lives only here or on the profile and settings screens, never twice:
-///  header (display only), My profile, Saved items, Seller dashboard / Become a seller, Settings, Sign out.
-Future<void> showProfileMenu(BuildContext context, {required Rect anchor}) {
+///  header (display only), My profile, Saved listings, Seller dashboard / Become a seller, Settings, Sign out.
+///
+/// On the website ([web] true) the top bar has Post listing (which also starts seller setup), so buyers
+/// do not get a Become a seller row there. Sellers get Seller dashboard in both layouts.
+Future<void> showProfileMenu(BuildContext context, {required Rect anchor, bool web = false}) {
+  anchor = toScaledSpace(anchor); // the website is drawn at 90%, menus are placed in that space
   final instant = context.reduceMotion;
   return showGeneralDialog<void>(
     context: context,
@@ -30,7 +36,7 @@ Future<void> showProfileMenu(BuildContext context, {required Rect anchor}) {
     barrierLabel: 'Close menu',
     barrierColor: Colors.black.withOpacity(0.2),
     transitionDuration: instant ? Duration.zero : const Duration(milliseconds: 160),
-    pageBuilder: (_, __, ___) => _ProfileMenuPanel(anchor: anchor),
+    pageBuilder: (_, __, ___) => _ProfileMenuPanel(anchor: anchor, web: web),
     transitionBuilder: (_, anim, __, child) {
       final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
       return FadeTransition(
@@ -42,8 +48,9 @@ Future<void> showProfileMenu(BuildContext context, {required Rect anchor}) {
 }
 
 class _ProfileMenuPanel extends StatefulWidget {
-  const _ProfileMenuPanel({required this.anchor});
+  const _ProfileMenuPanel({required this.anchor, this.web = false});
   final Rect anchor;
+  final bool web;
 
   @override
   State<_ProfileMenuPanel> createState() => _ProfileMenuPanelState();
@@ -57,7 +64,17 @@ class _ProfileMenuPanelState extends State<_ProfileMenuPanel> {
     action(nav);
   }
 
-  void _open(Widget page) => _go((nav) => nav.push(MaterialPageRoute<void>(builder: (_) => page)));
+  void _open(Widget page) {
+    final nav = Navigator.of(context);
+    nav.pop();
+    final target = AppNavigator.contentNav ?? nav;
+    if (identical(target, nav)) {
+      nav.push(MaterialPageRoute<void>(builder: (_) => page));
+    } else {
+      target.popUntil((r) => r.isFirst);
+      target.push(MaterialPageRoute<void>(builder: (_) => page));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,17 +113,17 @@ class _ProfileMenuPanelState extends State<_ProfileMenuPanel> {
                       _Header(profile: profile),
                       Divider(height: 1, color: p.border),
                       _Row(icon: AppIcons.user, label: 'My profile', onTap: () => _open(const ProfileScreen())),
-                      _Row(icon: AppIcons.heart, label: 'Saved items', onTap: () => _open(const FavoritesScreen())),
+                      _Row(icon: AppIcons.heart, label: 'Saved listings', onTap: () => _open(const FavoritesScreen())),
                       Divider(height: 1, color: p.border),
                       if (isSeller)
                         _Row(icon: AppIcons.grid, label: 'Seller dashboard', onTap: () => _open(const DashboardScreen()))
-                      else
+                      else if (!widget.web)
                         _Row(
                           icon: AppIcons.store,
                           label: 'Become a seller',
                           onTap: () => _open(const RegistrationScreen(mode: WizardMode.sellerUpgrade)),
                         ),
-                      Divider(height: 1, color: p.border),
+                      if (isSeller || !widget.web) Divider(height: 1, color: p.border),
                       _Row(icon: AppIcons.settings, label: 'Settings', onTap: () => _open(const SettingsScreen())),
                       _Row(icon: AppIcons.logOut, label: 'Sign out', onTap: () => _go((nav) => confirmSignOut(nav.context))),
                     ]),
@@ -185,13 +202,13 @@ class _Row extends StatelessWidget {
             child: Row(children: [
               AppIcon(icon, size: 22, color: p.ink),
               const SizedBox(width: Space.md),
-              Expanded(child: Text(label, style: context.text.titleMedium?.copyWith(fontWeight: indent ? FontWeight.w600 : null))),
+              Expanded(child: Text(label, style: context.text.titleMedium?.copyWith(fontWeight: indent ? FontWeight.w700 : null))),
               if (count > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   constraints: const BoxConstraints(minWidth: 20),
                   decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-                  child: Text(formatCount(count), textAlign: TextAlign.center, style: context.text.labelMedium?.copyWith(color: p.onAccent, fontSize: 11)),
+                  child: Text(formatCount(count), textAlign: TextAlign.center, style: context.text.labelSmall?.copyWith(color: p.onAccent)),
                 ),
               if (expanded != null) AppIcon(expanded! ? AppIcons.chevronDown : AppIcons.chevronRight, size: 20, color: p.muted),
             ]),

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/tokens.dart';
 import 'feedback.dart';
 import 'icons.dart';
+import 'motion.dart';
+import 'app_spinner.dart';
 
 enum AppButtonVariant { primary, outlined, text }
 
@@ -16,6 +18,7 @@ class AppButton extends StatelessWidget {
     this.variant = AppButtonVariant.primary,
     this.expand = true,
     this.compact = false,
+    this.height,
   });
 
   final String label;
@@ -27,6 +30,9 @@ class AppButton extends StatelessWidget {
 
   /// Tighter side padding so two buttons fit side by side on narrow phones.
   final bool compact;
+
+  /// Overrides the standard 52 height, for bars that need a shorter row of controls (the web top bar).
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +48,7 @@ class AppButton extends StatelessWidget {
 
     final spinnerColor = variant == AppButtonVariant.primary ? p.onAccent : p.ink;
     final child = loading
-        ? SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.6, color: spinnerColor))
+        ? AppSpinner(size: 22, color: spinnerColor)
         : Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -52,7 +58,12 @@ class AppButton extends StatelessWidget {
             ],
           );
 
-    final tight = compact ? const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.md))) : null;
+    final tight = (compact || height != null)
+        ? ButtonStyle(
+            padding: compact ? const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.md)) : null,
+            minimumSize: height != null ? WidgetStatePropertyAll(Size(0, height!)) : null,
+          )
+        : null;
     final button = switch (variant) {
       AppButtonVariant.primary => FilledButton(onPressed: handler, style: tight, child: child),
       AppButtonVariant.outlined => OutlinedButton(onPressed: handler, style: tight, child: child),
@@ -67,8 +78,9 @@ class AppButton extends StatelessWidget {
       onTap: handler,
       child: SizedBox(
         width: expand ? double.infinity : null,
-        height: variant == AppButtonVariant.text ? null : 52,
-        child: button,
+        height: height ?? (variant == AppButtonVariant.text ? null : 52),
+        // Press feedback: the button sinks a little while it is held. Text buttons stay flat.
+        child: variant == AppButtonVariant.text ? button : PressScale(enabled: handler != null, child: button),
       ),
     );
   }
@@ -108,7 +120,7 @@ class AppIconButton extends StatelessWidget {
                 onPressed!();
               };
     final child = loading
-        ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: fg))
+        ? AppSpinner(size: 22, color: fg)
         : AppIcon(icon, size: 24, color: fg);
     final style = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(52, 52)),
@@ -121,9 +133,12 @@ class AppIconButton extends StatelessWidget {
         button: true,
         label: label,
         excludeSemantics: true,
-        child: primary
-            ? FilledButton(onPressed: handler, style: style, child: child)
-            : OutlinedButton(onPressed: handler, style: style, child: child),
+        child: PressScale(
+          enabled: handler != null,
+          child: primary
+              ? FilledButton(onPressed: handler, style: style, child: child)
+              : OutlinedButton(onPressed: handler, style: style, child: child),
+        ),
       ),
     );
   }

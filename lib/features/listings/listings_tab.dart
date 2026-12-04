@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../core/navigation/app_navigator.dart';
+
 import '../../core/di/service_locator.dart';
+import '../../web/web_layout.dart';
 import '../../core/services/geo_service.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/ui/buttons.dart';
 import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
 import '../../core/ui/new_listings_pill.dart';
@@ -37,6 +41,8 @@ class _ListingsTabState extends State<ListingsTab> {
   final _repo = locator<ListingsRepository>();
   final _scroll = ScrollController();
   final _text = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _searchOpen = false;
   late final ListingFeedController _feed = ListingFeedController(_load);
   ListingFilters _filters = const ListingFilters();
   LatLng? _here;
@@ -63,9 +69,26 @@ class _ListingsTabState extends State<ListingsTab> {
       if (!_feed.holdUpdates && _feed.hasStaged) _feed.applyStaged();
     });
     _feed.refresh();
+    AppNavigator.browseSearchFocus.addListener(_focusSearch);
+    if (AppNavigator.browseSearchPending) WidgetsBinding.instance.addPostFrameCallback((_) => _focusSearch());
     // Live: results, counters and favourites follow the server without pulling to refresh.
     _live = liveRefresh({Topic.listings, Topic.favorites}, _onLive, every: const Duration(seconds: 5));
     _liveCatalog = liveRefresh({Topic.catalog}, _onLiveCatalog);
+  }
+
+  /// Put the cursor in the search field when the top bar search icon sent the visitor here.
+  void _focusSearch() {
+    if (!AppNavigator.browseSearchPending) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppNavigator.browseSearchPending = false;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      // On the website the search box is hidden until the search icon in the top bar is clicked.
+      setState(() => _searchOpen = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocus.requestFocus();
+      });
+    });
   }
 
   void _onLive() {
@@ -87,7 +110,9 @@ class _ListingsTabState extends State<ListingsTab> {
     _live.cancel();
     _liveCatalog.cancel();
     _debounce?.cancel();
+    AppNavigator.browseSearchFocus.removeListener(_focusSearch);
     _scroll.dispose();
+    _searchFocus.dispose();
     _text.dispose();
     _feed.dispose();
     super.dispose();
@@ -199,12 +224,44 @@ class _ListingsTabState extends State<ListingsTab> {
     final p = context.palette;
     final extras = _filters.activeCount - (_filters.type != null ? 1 : 0) - (_filters.categoryId != null ? 1 : 0);
     final chips = _activeChips();
-    return AppScaffold(
-      appBar: AppBar(
-        title: Text('Browse', style: context.text.titleLarge),
-        centerTitle: false,
-        actions: const [TopBarActions()],
+    final web = WebEmbed.embedded(context);
+    final countText = _feed.status == FeedStatus.loading || _feed.items.isEmpty
+        ? ''
+        : '${formatNumber(_feed.items.length)}${_feed.hasMore ? '+' : ''} ${_feed.items.length == 1 && !_feed.hasMore ? 'listing' : 'listings'}';
+    final searchField = TextField(
+      controller: _text,
+      focusNode: _searchFocus,
+      textInputAction: TextInputAction.search,
+      onChanged: _onQueryChanged,
+      onSubmitted: (v) {
+        _debounce?.cancel();
+        _apply(_filters.copyWith(query: v.trim()), recount: false);
+      },
+      decoration: InputDecoration(
+        hintText: 'Search products and services',
+        prefixIcon: Padding(padding: const EdgeInsets.all(Space.md + 2), child: AppIcon(AppIcons.search, size: 20, color: p.muted)),
+        suffixIcon: _text.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear search',
+                onPressed: () {
+                  _text.clear();
+                  _debounce?.cancel();
+                  _apply(_filters.copyWith(query: ''), recount: false);
+                },
+                icon: AppIcon(AppIcons.x, size: 20, color: p.muted),
+              ),
       ),
+    );
+    return AppScaffold(
+      // On the website the page heading is part of the content below, not a separate bar.
+      appBar: web
+          ? null
+          : AppBar(
+              title: Text('Browse', style: context.text.titleLarge),
+              centerTitle: false,
+              actions: const [TopBarActions()],
+            ),
       floatingActionButton: _showTop
           ? FloatingActionButton.small(
               tooltip: 'Back to top',
@@ -236,59 +293,69 @@ class _ListingsTabState extends State<ListingsTab> {
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.sm, Space.md),
-                  child: Row(children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _text,
-                        textInputAction: TextInputAction.search,
-                        onChanged: _onQueryChanged,
-                        onSubmitted: (v) {
-                          _debounce?.cancel();
-                          _apply(_filters.copyWith(query: v.trim()), recount: false);
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Search products and services',
-                          prefixIcon: Padding(padding: const EdgeInsets.all(Space.md + 2), child: AppIcon(AppIcons.search, size: 20, color: p.muted)),
-                          suffixIcon: _text.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear search',
-                                  onPressed: () {
-                                    _text.clear();
-                                    _debounce?.cancel();
-                                    _apply(_filters.copyWith(query: ''), recount: false);
-                                  },
-                                  icon: AppIcon(AppIcons.x, size: 20, color: p.muted),
-                                ),
+              if (web)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.lg, Space.xl, Space.lg, Space.lg),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Semantics(header: true, child: Text('Browse', style: context.text.headlineMedium)),
+                            const SizedBox(height: Space.xs),
+                            Text(
+                              countText.isEmpty ? 'Products and services from students near you' : countText,
+                              style: context.text.bodyMedium?.copyWith(color: p.muted),
+                            ),
+                          ]),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: Space.xs),
-                    Stack(clipBehavior: Clip.none, children: [
-                      IconButton(
-                        tooltip: extras > 0 ? 'Filters, $extras active' : 'Filters',
-                        onPressed: _openFilters,
-                        icon: AppIcon(AppIcons.filter, color: p.ink),
-                      ),
-                      if (extras > 0)
-                        Positioned(
-                          right: 4,
-                          top: 4,
-                          child: IgnorePointer(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                              decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
-                              child: Text(formatCount(extras), style: context.text.labelMedium?.copyWith(color: p.onAccent, fontSize: 11)),
+                        const SizedBox(width: Space.md),
+                        AppButton(
+                          label: extras > 0 ? 'Filters ($extras)' : 'Filters',
+                          expand: false,
+                          compact: true,
+                          height: 44,
+                          variant: AppButtonVariant.outlined,
+                          leading: AppIcon(AppIcons.filter, size: 20, color: p.ink),
+                          onPressed: _openFilters,
+                        ),
+                      ]),
+                      if (_searchOpen || _text.text.isNotEmpty) ...[
+                        const SizedBox(height: Space.lg),
+                        searchField,
+                      ],
+                    ]),
+                  ),
+                )
+              else
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.sm, Space.md),
+                    child: Row(children: [
+                      Expanded(child: searchField),
+                      const SizedBox(width: Space.xs),
+                      Stack(clipBehavior: Clip.none, children: [
+                        IconButton(
+                          tooltip: extras > 0 ? 'Filters, $extras active' : 'Filters',
+                          onPressed: _openFilters,
+                          icon: AppIcon(AppIcons.filter, color: p.ink),
+                        ),
+                        if (extras > 0)
+                          Positioned(
+                            right: 4,
+                            top: 4,
+                            child: IgnorePointer(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(10)),
+                                child: Text(formatCount(extras), style: context.text.labelSmall?.copyWith(color: p.onAccent)),
+                              ),
                             ),
                           ),
-                        ),
+                      ]),
                     ]),
-                  ]),
+                  ),
                 ),
-              ),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.lg),
@@ -302,6 +369,8 @@ class _ListingsTabState extends State<ListingsTab> {
                   ),
                 ),
               ),
+              // On the website the categories are in the left sidebar, so the row is not repeated here.
+              if (!WebEmbed.embedded(context))
               SliverToBoxAdapter(
                 child: FutureBuilder<List<Category>>(
                   future: _categories,
@@ -322,7 +391,9 @@ class _ListingsTabState extends State<ListingsTab> {
                     );
                   },
                 ),
-              ),
+              )
+              else
+                const SliverToBoxAdapter(child: SizedBox(height: Space.sm)),
               if (chips.isNotEmpty)
                 SliverToBoxAdapter(
                   child: SizedBox(
@@ -343,21 +414,17 @@ class _ListingsTabState extends State<ListingsTab> {
                 ),
               if (_note != null)
                 SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0), child: InlineNotice(_note!, isError: false))),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(
-                        _feed.status == FeedStatus.loading || _feed.items.isEmpty
-                            ? ' '
-                            : '${formatNumber(_feed.items.length)}${_feed.hasMore ? '+' : ''} ${_feed.items.length == 1 && !_feed.hasMore ? 'listing' : 'listings'}',
-                        style: context.text.bodySmall,
-                      ),
-                    ),
-                  ]),
+              if (web)
+                const SliverToBoxAdapter(child: SizedBox(height: Space.lg))
+              else
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
+                    child: Row(children: [
+                      Expanded(child: Text(countText.isEmpty ? ' ' : countText, style: context.text.bodySmall)),
+                    ]),
+                  ),
                 ),
-              ),
               ListingSlivers(
                 feed: _feed,
                 searching: !_filters.isEmpty,
@@ -402,13 +469,16 @@ class _TypeSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Container(
+    // On the website the tabs only take the room they need, instead of stretching across the whole page.
+    final web = WebEmbed.embedded(context);
+    Widget tab(Widget child) => web ? child : Expanded(child: child);
+    final bar = Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border)),
-      child: Row(children: [
+      child: Row(mainAxisSize: web ? MainAxisSize.min : MainAxisSize.max, children: [
         for (final o in _options)
-          Expanded(
-            child: Semantics(
+          tab(
+            Semantics(
               button: true,
               selected: o.$1 == value,
               label: totals == null ? o.$2 : '${o.$2}, ${formatNumber(totals!.forType(o.$1))}',
@@ -420,9 +490,9 @@ class _TypeSwitch extends StatelessWidget {
                   onChanged(o.$1);
                 },
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 44),
+                  constraints: BoxConstraints(minHeight: web ? 36 : 44),
                   alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+                  padding: EdgeInsets.symmetric(horizontal: web ? Space.lg : Space.xs),
                   decoration: BoxDecoration(borderRadius: Radii.rSm, color: o.$1 == value ? p.primary : Colors.transparent),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(o.$2, style: context.text.labelLarge?.copyWith(color: o.$1 == value ? p.onPrimary : p.ink)),
@@ -440,6 +510,7 @@ class _TypeSwitch extends StatelessWidget {
           ),
       ]),
     );
+    return web ? Align(alignment: Alignment.centerLeft, child: bar) : bar;
   }
 }
 

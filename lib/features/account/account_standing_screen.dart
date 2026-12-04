@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/di/service_locator.dart';
@@ -113,7 +114,8 @@ class _AccountStandingScreenState extends State<AccountStandingScreen> {
       appBar: AppBar(
         title: Text('Account standing', style: context.text.titleLarge),
         centerTitle: false,
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -252,9 +254,7 @@ class _AppealFormState extends State<_AppealForm> {
       padding: EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, MediaQuery.viewInsetsOf(context).bottom + Space.xl),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Appeal this decision', style: context.text.headlineSmall),
-          const SizedBox(height: Space.sm),
-          Text('${widget.strike.levelLabel}: ${widget.strike.reason}', style: context.text.bodyMedium?.copyWith(color: p.muted)),
+          SheetHeading(icon: AppIcons.shield, title: 'Appeal this decision', message: '${widget.strike.levelLabel}: ${widget.strike.reason}'),
           const SizedBox(height: Space.lg),
           AppTextField(
             label: 'Why is this wrong?',

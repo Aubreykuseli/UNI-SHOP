@@ -4,6 +4,7 @@ import '../../../core/theme/tokens.dart';
 import '../../../core/ui/buttons.dart';
 import '../../../core/ui/feedback.dart';
 import '../../../core/ui/icons.dart';
+import '../../../core/ui/rail_arrows.dart';
 import '../../../core/ui/skeleton.dart';
 import '../../../core/ui/verified_badge.dart';
 import '../../auth/presentation/registration/registration_controller.dart';
@@ -22,13 +23,13 @@ class TopSellersSection extends StatelessWidget {
   static const _cardWidth = 148.0;
 
   /// Seller text grows with the font size only up to this much, so cards stay compact.
-  static const maxTextScale = 1.2;
+  static const maxTextScale = kMaxTextScale;
 
   static TextScaler scalerOf(BuildContext context) => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: maxTextScale);
 
   /// Card height: border, padding, avatar, then single-line text rows of fixed line height.
   static double cardHeight(TextScaler s) =>
-      2 /* border */ + 4 /* slack for font rounding */ + Space.md * 2 + 56 + Space.sm + s.scale(14.5) * 1.3 + 2 + s.scale(12) * 1.4 + 2 + s.scale(12) * 1.3 + 2 + s.scale(12) * 1.3 + 2;
+      2 /* border */ + 4 /* slack for font rounding */ + Space.md * 2 + 56 + Space.sm + s.scale(AppType.titleS) * 1.3 + 2 + s.scale(AppType.caption) * 1.4 + 2 + s.scale(AppType.caption) * 1.3 + 2 + s.scale(AppType.caption) * 1.3 + 2;
 
   @override
   Widget build(BuildContext context) {
@@ -47,12 +48,16 @@ class TopSellersSection extends StatelessWidget {
               ),
               SizedBox(
                 height: cardHeight(scalerOf(context)) + Space.sm * 2,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
-                  itemCount: items?.length ?? 3,
-                  separatorBuilder: (_, __) => const SizedBox(width: Space.md),
-                  itemBuilder: (_, i) => SizedBox(width: _cardWidth, height: cardHeight(scalerOf(context)), child: items == null ? const Skeleton() : _SellerCard(seller: items[i])),
+                child: RailArrows(
+                  label: 'sellers',
+                  builder: (context, controller) => ListView.separated(
+                    controller: controller,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
+                    itemCount: items?.length ?? 3,
+                    separatorBuilder: (_, __) => const SizedBox(width: Space.md),
+                    itemBuilder: (_, i) => SizedBox(width: _cardWidth, height: cardHeight(scalerOf(context)), child: items == null ? const Skeleton() : _SellerCard(seller: items[i])),
+                  ),
                 ),
               ),
             ],
@@ -99,19 +104,19 @@ class _SellerCard extends StatelessWidget {
             children: [
               UserAvatar(name: seller.name, path: seller.avatarPath, size: 56),
               const SizedBox(height: Space.sm),
-              Text(seller.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, strutStyle: const StrutStyle(fontSize: 14.5, height: 1.3, forceStrutHeight: true), style: context.text.titleMedium?.copyWith(fontSize: 14.5, height: 1.3)),
+              Text(seller.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, strutStyle: const StrutStyle(fontSize: AppType.titleS, height: 1.3, forceStrutHeight: true), style: context.text.titleSmall?.copyWith(height: 1.3)),
               const SizedBox(height: 2),
-              SizedBox(height: scaler.scale(12) * 1.4, child: FittedBox(fit: BoxFit.scaleDown, child: VerifiedBadge(verified: seller.verified))),
+              SizedBox(height: scaler.scale(AppType.caption) * 1.4, child: FittedBox(fit: BoxFit.scaleDown, child: VerifiedBadge(verified: seller.verified))),
               const SizedBox(height: 2),
               SizedBox(
                 height: scaler.scale(12) * 1.3,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (seller.hasRating) ...[AppIcon(AppIcons.star, size: 14, color: Brand.orange, filled: true), const SizedBox(width: 4)],
-                  Flexible(child: Text(rating, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: const StrutStyle(fontSize: 12, height: 1.3, forceStrutHeight: true), style: context.text.bodySmall?.copyWith(fontSize: 12, height: 1.3))),
+                  Flexible(child: Text(rating, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: const StrutStyle(fontSize: AppType.caption, height: 1.3, forceStrutHeight: true), style: context.text.bodySmall?.copyWith(height: 1.3))),
                 ]),
               ),
               const SizedBox(height: 2),
-              Text(listings, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: const StrutStyle(fontSize: 12, height: 1.3, forceStrutHeight: true), style: context.text.bodySmall?.copyWith(fontSize: 12, height: 1.3, color: p.muted)),
+              Text(listings, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: const StrutStyle(fontSize: AppType.caption, height: 1.3, forceStrutHeight: true), style: context.text.bodySmall?.copyWith(height: 1.3, color: p.muted)),
             ],
           ),
         ),

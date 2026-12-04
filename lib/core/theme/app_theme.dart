@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -27,26 +28,35 @@ ThemeData buildTheme(Brightness brightness) {
   );
 
   final base = ThemeData(brightness: brightness, useMaterial3: true);
-  final textTheme = GoogleFonts.nunitoTextTheme(base.textTheme)
-      .apply(bodyColor: p.ink, displayColor: p.ink)
-      .copyWith(
-        displaySmall: GoogleFonts.nunito(fontSize: 32, height: 1.15, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: p.ink),
-        headlineMedium: GoogleFonts.nunito(fontSize: 26, height: 1.2, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: p.ink),
-        headlineSmall: GoogleFonts.nunito(fontSize: 22, height: 1.25, fontWeight: FontWeight.w800, color: p.ink),
-        titleLarge: GoogleFonts.nunito(fontSize: 18, height: 1.3, fontWeight: FontWeight.w800, color: p.ink),
-        titleMedium: GoogleFonts.nunito(fontSize: 16, height: 1.3, fontWeight: FontWeight.w700, color: p.ink),
-        bodyLarge: GoogleFonts.nunito(fontSize: 16, height: 1.45, fontWeight: FontWeight.w500, color: p.ink),
-        bodyMedium: GoogleFonts.nunito(fontSize: 14, height: 1.45, fontWeight: FontWeight.w500, color: p.ink),
-        bodySmall: GoogleFonts.nunito(fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w500, color: p.muted),
-        labelLarge: GoogleFonts.nunito(fontSize: 15, height: 1.2, fontWeight: FontWeight.w800, color: p.ink),
-        labelMedium: GoogleFonts.nunito(fontSize: 13, height: 1.2, fontWeight: FontWeight.w700, color: p.ink),
-      );
+  TextStyle role(double size, double height, FontWeight weight, [Color? color]) =>
+      GoogleFonts.nunito(fontSize: size, height: height, fontWeight: weight, letterSpacing: 0, color: color ?? p.ink);
+
+  // Every one of the 15 Material roles is defined, so no widget can fall back to a default size.
+  final textTheme = base.textTheme.copyWith(
+    displayLarge: role(AppType.display, 1.15, AppType.heavy),
+    displayMedium: role(AppType.display, 1.15, AppType.heavy),
+    displaySmall: role(AppType.display, 1.15, AppType.heavy),
+    headlineLarge: role(AppType.headlineL, 1.2, AppType.heavy),
+    headlineMedium: role(AppType.headlineL, 1.2, AppType.heavy),
+    headlineSmall: role(AppType.headlineS, 1.25, AppType.heavy),
+    titleLarge: role(AppType.titleL, 1.3, AppType.heavy),
+    titleMedium: role(AppType.titleM, 1.3, AppType.strong),
+    titleSmall: role(AppType.titleS, 1.3, AppType.strong),
+    bodyLarge: role(AppType.bodyL, 1.45, AppType.regular),
+    bodyMedium: role(AppType.bodyM, 1.45, AppType.regular),
+    bodySmall: role(AppType.caption, 1.4, AppType.regular, p.muted),
+    labelLarge: role(AppType.labelL, 1.2, AppType.heavy),
+    labelMedium: role(AppType.labelM, 1.2, AppType.strong),
+    labelSmall: role(AppType.micro, 1.2, AppType.strong),
+  );
 
   final shape = RoundedRectangleBorder(borderRadius: Radii.rMd);
-  const minButton = Size(64, 52);
+  const minButton = Size(64, 52 * kWebCompact);
 
+  // Fields: a soft tinted fill, softer corners and an orange focus ring, the same on every form in the app and site.
+  final fieldRadius = BorderRadius.circular(14 * kWebCompact);
   OutlineInputBorder border(Color c, [double w = 1]) =>
-      OutlineInputBorder(borderRadius: Radii.rMd, borderSide: BorderSide(color: c, width: w));
+      OutlineInputBorder(borderRadius: fieldRadius, borderSide: BorderSide(color: c, width: w));
 
   return base.copyWith(
     extensions: [p],
@@ -55,7 +65,8 @@ ThemeData buildTheme(Brightness brightness) {
     canvasColor: p.bg,
     textTheme: textTheme,
     primaryTextTheme: textTheme,
-    materialTapTargetSize: MaterialTapTargetSize.padded,
+    materialTapTargetSize: kIsWeb ? MaterialTapTargetSize.shrinkWrap : MaterialTapTargetSize.padded,
+    visualDensity: kIsWeb ? VisualDensity.compact : VisualDensity.standard,
     splashFactory: InkRipple.splashFactory,
     dividerTheme: DividerThemeData(color: p.border, thickness: 1, space: 1),
     appBarTheme: AppBarTheme(
@@ -98,22 +109,32 @@ ThemeData buildTheme(Brightness brightness) {
         textStyle: textTheme.labelLarge,
       ),
     ),
+    // Icons Flutter draws itself (date picker arrows, dropdown and menu arrows, back and close buttons)
+    // follow the icon scale too: 24 for icon-only buttons, 20 beside text. No widget falls back to a default.
+    iconTheme: IconThemeData(size: AppIconSize.lg, color: p.ink),
+    primaryIconTheme: IconThemeData(size: AppIconSize.lg, color: p.ink),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.ink),
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48), iconSize: AppIconSize.lg, foregroundColor: p.ink),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: p.ink,
+      titleTextStyle: textTheme.titleMedium,
+      subtitleTextStyle: textTheme.bodySmall,
+      leadingAndTrailingTextStyle: textTheme.bodyMedium,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: p.surface,
+      fillColor: p.surfaceAlt,
       contentPadding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: 16),
       labelStyle: textTheme.bodyLarge?.copyWith(color: p.muted),
       floatingLabelStyle: textTheme.labelMedium?.copyWith(color: p.primary),
       hintStyle: textTheme.bodyLarge?.copyWith(color: p.muted),
       helperStyle: textTheme.bodySmall,
-      errorStyle: textTheme.bodySmall?.copyWith(color: p.error, fontWeight: FontWeight.w700),
+      errorStyle: textTheme.bodySmall?.copyWith(color: p.error, fontWeight: AppType.strong),
       errorMaxLines: 3,
       border: border(p.border),
       enabledBorder: border(p.border),
-      focusedBorder: border(p.primary, 2),
+      focusedBorder: border(p.accent, 2),
       errorBorder: border(p.error),
       focusedErrorBorder: border(p.error, 2),
       disabledBorder: border(p.border.withOpacity(0.5)),
@@ -131,31 +152,73 @@ ThemeData buildTheme(Brightness brightness) {
         final on = states.contains(WidgetState.selected);
         return textTheme.labelMedium?.copyWith(
           color: on ? p.link : p.muted,
-          fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+          fontWeight: on ? AppType.heavy : AppType.strong,
         );
       }),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: p.surface,
       indicatorColor: Colors.transparent,
-      selectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: p.link, fontWeight: FontWeight.w800),
+      selectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: p.link, fontWeight: AppType.heavy),
       unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(color: p.muted),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      showDragHandle: true,
+      showDragHandle: false,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.lg))),
+      // Keeps sheets a readable width on tablets instead of stretching across a wide screen.
+      constraints: const BoxConstraints(maxWidth: 480),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: p.ink,
-      contentTextStyle: textTheme.bodyMedium?.copyWith(color: p.bg, fontWeight: FontWeight.w700),
-      shape: RoundedRectangleBorder(borderRadius: Radii.rMd),
-      elevation: 0,
+      backgroundColor: p.surface,
+      contentTextStyle: textTheme.bodyMedium?.copyWith(color: p.ink, fontWeight: AppType.strong),
+      actionTextColor: p.link,
+      closeIconColor: p.muted,
+      shape: RoundedRectangleBorder(borderRadius: Radii.rMd, side: BorderSide(color: p.border)),
+      elevation: 6,
     ),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: p.primary),
+    // Tabs use the button size (14); only the weight tells selected from unselected.
+    tabBarTheme: TabBarThemeData(
+      labelStyle: textTheme.labelLarge,
+      unselectedLabelStyle: textTheme.labelLarge?.copyWith(fontWeight: AppType.strong),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      iconSize: AppIconSize.lg,
+      iconColor: p.ink,
+      textStyle: textTheme.bodyLarge,
+      labelTextStyle: WidgetStatePropertyAll(textTheme.bodyLarge),
+    ),
+    tooltipTheme: TooltipThemeData(textStyle: textTheme.bodySmall?.copyWith(color: p.bg)),
+    dialogTheme: DialogThemeData(
+      titleTextStyle: textTheme.headlineSmall,
+      contentTextStyle: textTheme.bodyMedium,
+    ),
+    dropdownMenuTheme: DropdownMenuThemeData(textStyle: textTheme.bodyLarge),
+    menuButtonTheme: MenuButtonThemeData(style: ButtonStyle(textStyle: WidgetStatePropertyAll(textTheme.bodyLarge))),
+    datePickerTheme: DatePickerThemeData(
+      headerHeadlineStyle: textTheme.headlineSmall,
+      headerHelpStyle: textTheme.labelMedium,
+      weekdayStyle: textTheme.labelMedium,
+      dayStyle: textTheme.bodyMedium,
+      yearStyle: textTheme.bodyMedium,
+    ),
+    // Spinners are drawn by AppSpinner (size and stroke from one place); this only sets the colour.
     progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      side: BorderSide(color: p.muted, width: 1.5),
+      visualDensity: VisualDensity.standard,
+    ),
+    radioTheme: const RadioThemeData(visualDensity: VisualDensity.standard),
+    chipTheme: ChipThemeData(
+      labelStyle: textTheme.labelMedium,
+      secondaryLabelStyle: textTheme.labelMedium,
+      iconTheme: IconThemeData(size: AppIconSize.sm, color: p.ink),
+    ),
   );
 }
 

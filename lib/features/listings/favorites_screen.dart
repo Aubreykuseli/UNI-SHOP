@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/services/offline_cache.dart';
@@ -53,8 +54,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final p = context.palette;
     return AppScaffold(
       appBar: AppBar(
-        title: Text('Saved items', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        title: Text('Saved listings', style: context.text.titleLarge),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: RefreshIndicator(
         onRefresh: () async {

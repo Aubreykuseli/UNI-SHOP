@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/web_back.dart';
 
 import '../../../core/di/service_locator.dart';
 import '../../../core/theme/tokens.dart';
@@ -90,7 +91,8 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     return AppScaffold(
       appBar: AppBar(
         title: Text('Blocked users', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBackTo(context, label: 'Back to profile', onPressed: () => Navigator.of(context).pop()),
       ),
       body: SafeArea(
         child: _loading

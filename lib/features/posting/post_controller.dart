@@ -11,6 +11,7 @@ import '../../core/utils/errors.dart';
 import '../../core/utils/image_pipeline.dart';
 import '../auth/data/models.dart';
 import '../home/data/listings_repository.dart';
+import '../../core/utils/text_case.dart';
 
 enum PhotoState { uploading, done, failed }
 
@@ -25,9 +26,9 @@ class PhotoSlot {
   String? thumb;
   bool cancelled = false;
 
-  /// Bytes sent so far for this photo (full size plus thumbnail) and the total.
+  /// Bytes sent so far for this photo  and the total.
   int sentBytes = 0;
-  late final int totalBytes = data == null ? 0 : data!.full.length + data!.thumb.length;
+  late final int totalBytes = data == null ? 0 : data!.full.length;
   final UploadToken token = UploadToken();
 
   double get progress => state == PhotoState.done ? 1 : (totalBytes == 0 ? 0 : (sentBytes / totalBytes).clamp(0, 1).toDouble());
@@ -275,7 +276,7 @@ class PostController extends ChangeNotifier {
     try {
       final row = await _client.from('listing_drafts').select('data').eq('user_id', _uid).maybeSingle();
       final images = ((row?['data'] as Map?)?['images'] as List?) ?? const [];
-      final paths = [for (final i in images) ...[i['path'] as String, i['thumb'] as String]];
+      final paths = <String>{for (final i in images) ...[i['path'] as String, i['thumb'] as String]}.toList();
       await _client.from('listing_drafts').delete().eq('user_id', _uid);
       if (paths.isEmpty) return;
       // A draft can still list photos that were already published (if clearing it after publishing
@@ -314,10 +315,9 @@ class PostController extends ChangeNotifier {
     notifyListeners();
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final base = '$_uid/${draft.listingId}';
-    final path = '$base/img_${stamp}_${slot.id}.jpg';
-    final thumb = '$base/thumb_${stamp}_${slot.id}.jpg';
     final full = slot.data!.full;
-    final small = slot.data!.thumb;
+    final kind = ImageKind.sniff(full);
+    final path = '$base/img_${stamp}_${slot.id}.${kind.ext}';
     for (var attempt = 0; attempt < 3; attempt++) {
       if (slot.cancelled) return;
       try {
@@ -325,30 +325,21 @@ class PostController extends ChangeNotifier {
           bucket: 'listings',
           path: path,
           bytes: full,
+          contentType: kind.mime,
+          cacheSeconds: 0,
           token: slot.token,
           onProgress: (sent, _) {
             slot.sentBytes = sent;
             if (!_disposed) notifyListeners();
           },
         );
-        await _uploads.upload(
-          bucket: 'listings',
-          path: thumb,
-          bytes: small,
-          token: slot.token,
-          onProgress: (sent, _) {
-            slot.sentBytes = full.length + sent;
-            if (!_disposed) notifyListeners();
-          },
-        );
         await ensureServed(Uri.parse(_client.storage.from('listings').getPublicUrl(path)), expectedBytes: full.length);
-        await ensureServed(Uri.parse(_client.storage.from('listings').getPublicUrl(thumb)), expectedBytes: small.length);
         if (slot.cancelled) {
-          unawaited(_client.storage.from('listings').remove([path, thumb]).then((_) {}).catchError((_) {}));
+          unawaited(_client.storage.from('listings').remove([path]).then((_) {}).catchError((_) {}));
           return;
         }
         slot.path = path;
-        slot.thumb = thumb;
+        slot.thumb = path; // the photo is stored once, exactly as it was picked
         slot.state = PhotoState.done;
         if (!_disposed) notifyListeners();
         touch();
@@ -382,9 +373,10 @@ class PostController extends ChangeNotifier {
     photos.remove(slot);
     if (slot.path != null) {
       if (editing && _original.contains(slot.path)) {
-        _toDelete.addAll([slot.path!, slot.thumb!]); // only deleted once the edit is saved
+        _toDelete.add(slot.path!);
+        if (slot.thumb != null && slot.thumb != slot.path) _toDelete.add(slot.thumb!); // only deleted once the edit is saved
       } else {
-        _client.storage.from('listings').remove([slot.path!, slot.thumb!]).then((_) {}).catchError((_) {});
+        _client.storage.from('listings').remove([slot.path!, if (slot.thumb != null && slot.thumb != slot.path) slot.thumb!]).then((_) {}).catchError((_) {});
       }
     }
     touch();
@@ -409,7 +401,7 @@ class PostController extends ChangeNotifier {
     final done = photos.where((p) => p.state == PhotoState.done).toList();
     final price = num.tryParse(draft.price.trim());
     final values = <String, dynamic>{
-      'title': draft.title.trim(),
+      'title': titleCase(draft.title),
       'description': draft.description.trim().isEmpty ? null : draft.description.trim(),
       'price': price,
       'negotiable': draft.negotiable,

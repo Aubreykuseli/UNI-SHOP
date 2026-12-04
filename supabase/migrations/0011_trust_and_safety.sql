@@ -353,6 +353,7 @@ end $$;
 grant execute on function public.cancel_deal(uuid) to authenticated;
 
 -- Chat partners a seller can pick when marking a listing sold.
+drop function if exists public.chat_partners(uuid);
 create or replace function public.chat_partners(p_listing uuid)
 returns table (buyer_id uuid, name text, avatar_path text, verified boolean, last_message_at timestamptz, replied boolean)
 language sql stable security definer set search_path = public as $$
@@ -368,6 +369,7 @@ $$;
 grant execute on function public.chat_partners(uuid) to authenticated;
 
 -- The latest deal in a conversation, shown as a card in the chat.
+drop function if exists public.deal_for_conversation(uuid);
 create or replace function public.deal_for_conversation(p_conv uuid)
 returns table (id uuid, status text, seller_id uuid, buyer_id uuid, listing_title text)
 language sql stable security definer set search_path = public as $$
@@ -378,6 +380,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.deal_for_conversation(uuid) to authenticated;
 
+drop function if exists public.reviewable_deals(uuid);
 create or replace function public.reviewable_deals(p_seller uuid)
 returns table (id uuid, listing_id uuid, listing_title text)
 language sql stable security definer set search_path = public as $$
@@ -435,6 +438,7 @@ end $$;
 
 -- Weighted rating: newer accounts count for less, verified reviewers for a little more, and a
 -- prior of 3 reviews at 4.0 stops one 5 star review from outranking forty good ones.
+drop function if exists public.seller_rating(uuid);
 create or replace function public.seller_rating(p_seller uuid) returns table (average numeric, total int)
 language sql stable security definer set search_path = public as $$
   with r as (
@@ -483,6 +487,7 @@ begin
 end $$;
 grant execute on function public.submit_review(uuid, int, text) to authenticated;
 
+drop function if exists public.seller_reviews(uuid, timestamptz, int);
 create or replace function public.seller_reviews(p_seller uuid, p_after timestamptz default null, p_limit int default 10)
 returns table (id uuid, reviewer_id uuid, rating int, comment text, created_at timestamptz, reviewer_name text, reviewer_verified boolean)
 language sql stable security definer set search_path = public as $$
@@ -968,6 +973,7 @@ begin
 end $$;
 grant execute on function public.appeal_strike(uuid, text) to authenticated;
 
+drop function if exists public.my_strikes();
 create or replace function public.my_strikes()
 returns table (id uuid, level text, reason text, issued_at timestamptz, appeal_status text, suspended_until timestamptz)
 language sql stable security definer set search_path = public as $$

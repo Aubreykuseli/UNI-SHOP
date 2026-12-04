@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/di/service_locator.dart';
@@ -117,7 +118,8 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     return AppScaffold(
       appBar: AppBar(
         title: Text('Payment history', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: _loading
@@ -283,8 +285,8 @@ class PaymentReceipt extends StatelessWidget {
         if (plan != null) 'Covers: ${plan!.days} days',
         'Amount: ${formatMwk(pay.amount)}',
         'Status: ${switch (pay.status) { 'success' => 'Paid', 'pending' => 'Pending', 'expired' => 'Expired', _ => 'Failed' }}',
-        'Started: ${shortDate(pay.createdAt)} ${clockTime(pay.createdAt)}',
-        if (pay.completedAt != null) 'Completed: ${shortDate(pay.completedAt!)} ${clockTime(pay.completedAt!)}',
+        'Started: ${dateTimeLabel(pay.createdAt)}',
+        if (pay.completedAt != null) 'Completed: ${dateTimeLabel(pay.completedAt!)}',
         if (pay.operator != null) 'Paid with: ${pay.operator}${pay.last4 == null ? '' : ' ending ${pay.last4}'}',
         if (pay.reference != null) 'Reference: ${pay.reference}',
       ].join('\n');
@@ -296,7 +298,7 @@ class PaymentReceipt extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Receipt', style: context.text.headlineSmall),
+          const SheetHeading(icon: AppIcons.receipt, title: 'Receipt'),
           const SizedBox(height: Space.lg),
           for (final line in _text.split('\n').skip(1))
             Padding(

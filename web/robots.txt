@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /search
+Disallow: /messages
+Disallow: /chat/
+Disallow: /favorites
+Disallow: /notifications
+Disallow: /my-listings
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /billing
+
+Sitemap: https://uni-shop.app/sitemap.xml

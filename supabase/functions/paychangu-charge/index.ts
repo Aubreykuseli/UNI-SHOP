@@ -32,10 +32,14 @@ Deno.serve(async (req) => {
       const operatorName = typeof b?.operator_name === "string" ? b.operator_name.slice(0, 40) : null;
       const rawMobile = typeof b?.mobile === "string" ? b.mobile.replace(/[\s\-()]/g, "") : "";
       const m = rawMobile.match(/^(?:\+265|265|0)?([89]\d{8})$/);
-      if (!planId || !operatorRef || !m) return fail("invalid_request");
+      // Each check has its own code so the app (and the function logs) say exactly what was wrong.
+      if (!m) return fail("invalid_mobile");
+      if (!operatorRef) return fail("invalid_operator");
+      if (!planId) return fail("plan_unavailable");
 
-      const { data: plan } = await db.from("plans").select("id, price_mwk").eq("id", planId).eq("is_active", true).maybeSingle();
-      if (!plan) return fail("invalid_request");
+      const { data: plan, error: planErr } = await db.from("plans").select("id, price_mwk").eq("id", planId).eq("is_active", true).maybeSingle();
+      if (planErr) throw planErr;
+      if (!plan) return fail("plan_unavailable");
 
       // Block double charges while a prompt is still on the phone.
       const { data: pending } = await db.from("payments").select("id, status, created_at")

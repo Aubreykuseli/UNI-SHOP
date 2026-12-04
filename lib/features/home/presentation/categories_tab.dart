@@ -32,7 +32,7 @@ class _CategoriesTabState extends State<CategoriesTab> {
   void initState() {
     super.initState();
     _live = liveRefresh({Topic.listings}, () {
-      if (mounted) setState(() => _counts = CategoryCounts.load(locator<ListingsRepository>()));
+      if (mounted) setState(() { _counts = CategoryCounts.load(locator<ListingsRepository>()); });
     });
     _liveCatalog = liveRefresh({Topic.catalog}, () {
       if (mounted) {
@@ -82,7 +82,7 @@ class _CategoriesTabState extends State<CategoriesTab> {
           }
           final cats = snap.data!;
           // Tile text grows with the font size up to 1.3x, and the tile height follows it exactly.
-          final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
+          final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: kMaxTextScale);
           final tileHeight = (Space.md * 2 + scaler.scale(16) * 1.3 + 2 * scaler.scale(12) * 1.3 + 4).clamp(84.0, 140.0);
           return FutureBuilder<CategoryCounts>(
             future: _counts,
@@ -92,7 +92,7 @@ class _CategoriesTabState extends State<CategoriesTab> {
                 onRefresh: () async {
                   Haptic.tap();
                   final next = CategoryCounts.load(locator<ListingsRepository>());
-                  setState(() => _counts = next);
+                  setState(() { _counts = next; });
                   await next;
                 },
                 child: GridView.builder(

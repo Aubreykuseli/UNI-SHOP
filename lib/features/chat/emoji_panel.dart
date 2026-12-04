@@ -139,7 +139,7 @@ class _EmojiPanelState extends State<EmojiPanel> {
                         width: 52,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: on ? p.accent : Colors.transparent, width: 2.5))),
-                        child: ExcludeSemantics(child: Text(tabs[i].tab, style: TextStyle(fontSize: 22, color: on ? null : p.muted.withOpacity(0.9)))),
+                        child: ExcludeSemantics(child: Text(tabs[i].tab, style: TextStyle(fontSize: 24, color: on ? null : p.muted.withOpacity(0.9)))),
                       ),
                     ),
                   );
@@ -159,7 +159,7 @@ class _EmojiPanelState extends State<EmojiPanel> {
                   itemBuilder: (_, i) => InkResponse(
                     onTap: () => _insert(selected.emojis[i]),
                     radius: 24,
-                    child: Center(child: Text(selected.emojis[i], style: const TextStyle(fontSize: 26))),
+                    child: Center(child: Text(selected.emojis[i], style: const TextStyle(fontSize: 24))),
                   ),
                 ),
         ),

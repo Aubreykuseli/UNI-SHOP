@@ -18,7 +18,23 @@ abstract final class AppConfig {
   /// intent filter, the iOS URL scheme and the Supabase Auth redirect allow list.
   static const String oauthRedirect = 'com.mtechsystems.unishop://login-callback/';
 
-  static const String supportEmail = 'kuseli13@gmail.com';
+  /// Google sign in. Both are public client identifiers from Google Cloud Console (APIs and Services > Credentials).
+  /// Leave them empty and Google sign in still works through the browser. Fill them in and phones show Google's own
+  /// account sheet (faster, no browser). Set them here or at build time with
+  /// `--dart-define=GOOGLE_WEB_CLIENT_ID=...` and `--dart-define=GOOGLE_IOS_CLIENT_ID=...`. See GOOGLE_SIGNIN.md.
+  ///
+  /// The WEB client ID (type "Web application", the same one saved in the Supabase Google provider).
+  static const String googleWebClientId = String.fromEnvironment('322149809995-5pn3t0cpc2to7hsbf5sjmetefa33qti0.apps.googleusercontent.com');
+
+  /// The iOS client ID (type "iOS"). Only needed for the iPhone app.
+  static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
+
+  static const String supportEmail = 'unishop@gmail.com';
+  /// Shown on the website's Contact us page. Edit these to your real details.
+  static const String contactLocation = 'Malawi';
+  static const String contactHours = 'Monday to Friday, 08:00 to 17:00 (CAT)';
+  static String get contactMapUrl => 'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(contactLocation)}';
+
   static const String developerFacebookUrl = 'https://web.facebook.com/aubreykuseli.1999';
 
   /// Your public web address for shared links. Listing links look like <origin>/l/<id> and
@@ -28,6 +44,10 @@ abstract final class AppConfig {
   static String get profileBaseUrl => '$shareOrigin/p';
   static String get shareHost => Uri.parse(shareOrigin).host;
   static const String appScheme = 'com.mtechsystems.unishop';
+
+  /// Where the website's "Download for Android" button points. Put the signed release APK at this
+  /// address (web/downloads/uni-shop.apk) or change it to wherever you host the file.
+  static const String androidApkUrl = '$shareOrigin/downloads/uni-shop.apk';
 
   static String get functionsUrl => '$supabaseUrl/functions/v1';
 

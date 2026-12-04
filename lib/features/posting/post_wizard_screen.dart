@@ -1,4 +1,5 @@
 import '../../core/ui/network_banner.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
@@ -25,6 +26,7 @@ import 'post_controller.dart';
 import '../../core/ui/app_scaffold.dart';
 import '../billing/billing_screen.dart';
 import '../../core/ui/sheets.dart';
+import '../../core/ui/app_spinner.dart';
 
 /// Six step posting wizard. Product and service share the flow; the fields change with the type.
 class PostWizardScreen extends StatefulWidget {
@@ -106,13 +108,12 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Resume your draft?', style: c.text.headlineSmall),
-                const SizedBox(height: Space.sm),
-                Text(saved.title.trim().isEmpty ? 'You have an unfinished listing.' : 'You have an unfinished listing: "${saved.title}".', style: c.text.bodyLarge?.copyWith(color: c.palette.muted)),
+                SheetHeading(icon: AppIcons.fileText, title: 'Resume your draft?', message: saved.title.trim().isEmpty ? 'You have an unfinished listing.' : 'You have an unfinished listing: "${saved.title}".'),
                 const SizedBox(height: Space.xl),
-                AppButton(label: 'Resume draft', onPressed: () => Navigator.pop(c, true)),
-                const SizedBox(height: Space.md),
-                AppButton(label: 'Start a new listing', variant: AppButtonVariant.outlined, onPressed: () => Navigator.pop(c, false)),
+                SheetActions(
+                  primary: AppButton(label: 'Resume draft', onPressed: () => Navigator.pop(c, true)),
+                  secondary: AppButton(label: 'Start a new listing', variant: AppButtonVariant.outlined, onPressed: () => Navigator.pop(c, false)),
+                ),
               ]),
             ),
           ),
@@ -170,9 +171,8 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
       _published = true;
       if (!mounted) return;
       Haptic.success();
-      final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).pop(true);
-      messenger.showSnackBar(SnackBar(content: Text(widget.editing != null ? 'Changes saved.' : 'Your listing is live.')));
+      showAppMessage(widget.editing != null ? 'Changes saved.' : 'Your listing is live.');
     } catch (e, st) {
       Haptic.error();
       final msg = e.toString().toLowerCase();
@@ -193,11 +193,11 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    if (_checking) return const AppScaffold(body: Center(child: CircularProgressIndicator()));
+    if (_checking) return const AppScaffold(body: Center(child: AppSpinner()));
     if (!_hasAccess) {
       return AppScaffold(
         appBar: AppBar(leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.pop(context), icon: AppIcon(AppIcons.arrowLeft, color: p.ink))),
-        body: const SafeArea(child: Padding(padding: EdgeInsets.all(Space.xl), child: Align(alignment: Alignment.topCenter, child: RenewPrompt(title: 'Free listing limit reached', message: 'You have 4 live listings, the free limit for products and services together. Choose a plan to post more, or mark a listing as sold or archive it to free a slot. Your drafts are saved.')))),
+        body: const SafeArea(child: SingleChildScrollView(padding: EdgeInsets.all(Space.xl), child: Align(alignment: Alignment.topCenter, child: RenewPrompt(title: 'Free listing limit reached', message: 'You have 4 live listings, the free limit for products and services together. Choose a plan to post more, or mark a listing as sold or archive it to free a slot. Your drafts are saved.')))),
       );
     }
 
@@ -208,6 +208,21 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
     }
     if (widget.editing != null && _c.index == 5) subtitle = 'Check your changes. They go live as soon as you save.';
     final blocked = _c.hasFlags || (_c.index == 3 && _c.uploading);
+    // On the website the buttons sit at the end of the page content instead of pinned to the bottom of the window.
+    final actionBar = Container(
+              decoration: kIsWeb ? null : BoxDecoration(border: Border(top: BorderSide(color: p.border))),
+              child: ContentWidth(
+                padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, Space.md),
+                child: Row(children: [
+                  if (_c.index > 0) ...[
+                    Expanded(child: AppButton(label: 'Back', variant: AppButtonVariant.outlined, onPressed: _c.busy ? null : _c.goBack)),
+                    const SizedBox(width: Space.md),
+                  ],
+                  Expanded(flex: 2, child: AppButton(label: _isLast ? (widget.editing != null ? 'Save changes' : 'Publish listing') : 'Next', loading: _c.busy, onPressed: blocked ? null : _next)),
+                ]),
+              ),
+            );
+
     return PopScope(
       canPop: _c.index == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -243,7 +258,10 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
               child: Center(
                 child: SingleChildScrollView(
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                child: ContentWidth(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                ContentWidth(
+                  // The review step is wider so its details can sit in a second column.
+                  maxWidth: _isLast ? 860 : 480,
                   child: AnimatedSwitcher(
                     duration: context.reduceMotion ? Duration.zero : const Duration(milliseconds: 220),
                     transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: SlideTransition(position: Tween(begin: Offset(_c.forward ? 0.05 : -0.05, 0), end: Offset.zero).animate(anim), child: child)),
@@ -264,22 +282,12 @@ class _PostWizardScreenState extends State<PostWizardScreen> {
                     ),
                   ),
                 ),
-              ),
-              ),
-            ),
-            Container(
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
-              child: ContentWidth(
-                padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, Space.md),
-                child: Row(children: [
-                  if (_c.index > 0) ...[
-                    Expanded(child: AppButton(label: 'Back', variant: AppButtonVariant.outlined, onPressed: _c.busy ? null : _c.goBack)),
-                    const SizedBox(width: Space.md),
-                  ],
-                  Expanded(flex: 2, child: AppButton(label: _isLast ? (widget.editing != null ? 'Save changes' : 'Publish listing') : 'Next', loading: _c.busy, onPressed: blocked ? null : _next)),
+                if (kIsWeb) actionBar,
                 ]),
               ),
+              ),
             ),
+            if (!kIsWeb) actionBar,
           ]),
         ),
       ),
@@ -376,7 +384,7 @@ class _BasicsStepState extends State<_BasicsStep> {
           icon: AppIcons.pencil,
           initialValue: c.draft.title,
           maxLength: 120,
-          textCapitalization: TextCapitalization.sentences,
+          textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
           validator: (v) => (v ?? '').trim().length < 3 ? 'Use at least 3 characters.' : null,
           moderated: true,
@@ -430,6 +438,7 @@ class _BasicsStepState extends State<_BasicsStep> {
                     return SelectField<Category>(
                       key: ValueKey('sub-${c.draft.categoryId}-${c.draft.subcategoryId}'),
                       label: 'Subcategory (optional)',
+                      optional: true,
                       icon: AppIcons.grid,
                       value: subs.where((x) => x.id == c.draft.subcategoryId).firstOrNull,
                       display: (x) => x.name,
@@ -719,7 +728,7 @@ class _PhotosStepState extends State<_PhotosStep> {
         ),
       ],
       const SizedBox(height: Space.sm),
-      Text('Photos are resized and stripped of location data before upload.', style: context.text.bodySmall),
+      Text('Photos are uploaded exactly as you choose them, with no resizing or compression.', style: context.text.bodySmall),
     ]);
   }
 }
@@ -747,8 +756,8 @@ class _PhotoTile extends StatelessWidget {
               decoration: BoxDecoration(color: p.ink.withOpacity(0.55), borderRadius: Radii.rMd),
               alignment: Alignment.center,
               child: Stack(alignment: Alignment.center, children: [
-                SizedBox(height: 40, width: 40, child: CircularProgressIndicator(value: slot.progress == 0 ? null : slot.progress, strokeWidth: 3.5, color: Colors.white, backgroundColor: Colors.white24)),
-                Text('${(slot.progress * 100).round()}%', style: context.text.labelMedium?.copyWith(color: Colors.white, fontSize: 11)),
+                AppSpinner(size: 40, color: Colors.white, trackColor: Colors.white24, value: slot.progress == 0 ? null : slot.progress),
+                Text('${(slot.progress * 100).round()}%', style: context.text.labelSmall?.copyWith(color: Colors.white)),
               ]),
             ),
           ),
@@ -762,7 +771,7 @@ class _PhotoTile extends StatelessWidget {
             ),
           ),
         if (cover)
-          Positioned(left: 6, top: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: p.accent, borderRadius: Radii.rSm), child: Text('Cover', style: context.text.labelMedium?.copyWith(color: p.onAccent, fontSize: 11)))),
+          Positioned(left: 6, top: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: p.accent, borderRadius: Radii.rSm), child: Text('Cover', style: context.text.labelSmall?.copyWith(color: p.onAccent)))),
         Positioned(
           right: 2,
           top: 2,
@@ -792,7 +801,7 @@ class _PhotoTile extends StatelessWidget {
                   Haptic.tap();
                   c.makeCover(slot);
                 },
-                child: Container(height: 26, alignment: Alignment.center, decoration: BoxDecoration(color: p.ink.withOpacity(0.78), borderRadius: Radii.rSm), child: Text('Set cover', style: context.text.labelMedium?.copyWith(color: p.bg, fontSize: 11))),
+                child: Container(height: 26, alignment: Alignment.center, decoration: BoxDecoration(color: p.ink.withOpacity(0.78), borderRadius: Radii.rSm), child: Text('Set cover', style: context.text.labelSmall?.copyWith(color: p.bg))),
               ),
             ),
           ),
@@ -894,36 +903,82 @@ class _ReviewStep extends StatelessWidget {
       ('Photos', '${c.doneCount}'),
       ('Meeting spot', d.customPin ? (d.locationLabel ?? 'Dropped pin') : (c.profile.campusName ?? 'My campus')),
     ];
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
-        decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border)),
-        padding: const EdgeInsets.all(Space.lg),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (c.photos.isNotEmpty && c.photos.first.preview.isNotEmpty)
-            Padding(padding: const EdgeInsets.only(bottom: Space.md), child: ClipRRect(borderRadius: Radii.rMd, child: AspectRatio(aspectRatio: 1.6, child: Image.memory(c.photos.first.preview, fit: BoxFit.cover, width: double.infinity)))),
+    final photo = c.photos.isNotEmpty && c.photos.first.preview.isNotEmpty ? c.photos.first.preview : null;
+
+    Widget summary({required int descLines, required double photoRatio}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (photo != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.md),
+              child: ClipRRect(borderRadius: Radii.rMd, child: AspectRatio(aspectRatio: photoRatio, child: Image.memory(photo, fit: BoxFit.cover, width: double.infinity))),
+            ),
           Text(d.title, style: context.text.titleLarge),
           const SizedBox(height: Space.sm),
-          Text(d.description, maxLines: 4, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium),
-          const SizedBox(height: Space.lg),
-          for (final r in rows)
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(
-                  width: 132,
-                  child: Row(children: [
-                    AppIcon(_rowIcon(r.$1), size: 18, color: p.muted),
-                    const SizedBox(width: Space.sm),
-                    Expanded(child: Text(r.$1, style: context.text.bodyMedium?.copyWith(color: p.muted))),
-                  ]),
-                ),
-                Expanded(child: Text(r.$2, style: context.text.titleMedium)),
-              ]),
+          Text(d.description, maxLines: descLines, overflow: TextOverflow.ellipsis, style: context.text.bodyMedium),
+        ]);
+
+    Widget card(Widget child) => Container(
+          decoration: BoxDecoration(borderRadius: Radii.rMd, border: Border.all(color: p.border)),
+          padding: const EdgeInsets.all(Space.lg),
+          child: child,
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      LayoutBuilder(builder: (context, box) {
+        // Wide: the listing on the left, its details on the right. Narrow: one card, with the details in two
+        // short columns so the step is not a long list.
+        if (box.maxWidth >= 640) {
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(flex: 5, child: card(summary(descLines: 8, photoRatio: 1.6))),
+            const SizedBox(width: Space.lg),
+            Expanded(
+              flex: 4,
+              child: card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) const SizedBox(height: Space.md),
+                  _ReviewDetail(label: rows[i].$1, value: rows[i].$2, icon: _rowIcon(rows[i].$1)),
+                ],
+              ])),
             ),
-        ]),
-      ),
+          ]);
+        }
+        final half = (box.maxWidth - Space.lg * 2 - Space.md) / 2;
+        return card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          summary(descLines: 3, photoRatio: 2.2),
+          const SizedBox(height: Space.lg),
+          Wrap(spacing: Space.md, runSpacing: Space.md, children: [
+            for (final r in rows)
+              SizedBox(
+                width: r.$1 == 'Meeting spot' || r.$1 == 'Category' ? half * 2 + Space.md : half,
+                child: _ReviewDetail(label: r.$1, value: r.$2, icon: _rowIcon(r.$1)),
+              ),
+          ]),
+        ]));
+      }),
       const SizedBox(height: Space.md),
       Text('By publishing you confirm this is yours to sell or offer and follows the community rules. Listings are checked for prohibited content.', style: context.text.bodySmall),
+    ]);
+  }
+}
+
+/// One detail on the review step: a small icon, the label in muted text and the value under it.
+class _ReviewDetail extends StatelessWidget {
+  const _ReviewDetail({required this.label, required this.value, required this.icon});
+  final String label;
+  final String value;
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(padding: const EdgeInsets.only(top: 2), child: AppIcon(icon, size: 18, color: p.muted)),
+      const SizedBox(width: Space.sm),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: context.text.bodySmall?.copyWith(color: p.muted)),
+          Text(value, style: context.text.titleMedium),
+        ]),
+      ),
     ]);
   }
 }

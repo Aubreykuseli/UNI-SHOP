@@ -9,6 +9,7 @@ import '../../../../core/ui/icons.dart';
 import '../../../../core/utils/errors.dart';
 import '../../../../core/utils/image_pipeline.dart';
 import '../../../../core/ui/sheets.dart';
+import '../../../../core/ui/app_spinner.dart';
 
 /// Capture or upload a government ID and a selfie. Used by the sign up wizard,
 /// the seller upgrade flow and the standalone verification screen.
@@ -34,6 +35,7 @@ class _VerificationPanelState extends State<VerificationPanel> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Padding(padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.md), child: SheetHeading(icon: isId ? AppIcons.idCard : AppIcons.camera, title: isId ? 'Add your ID photo' : 'Add a selfie')),
             ListTile(
               leading: AppIcon(AppIcons.camera, color: c.palette.ink),
               title: Text(isId ? 'Take a photo of your ID' : 'Take a selfie', style: c.text.titleMedium),
@@ -53,8 +55,6 @@ class _VerificationPanelState extends State<VerificationPanel> {
     try {
       final bytes = await ImagePipeline.pick(
         source,
-        maxEdge: 1600,
-        targetBytes: 450 * 1024,
         camera: isId ? CameraDevice.rear : CameraDevice.front,
       );
       if (bytes == null || !mounted) return;
@@ -156,7 +156,7 @@ class _Slot extends StatelessWidget {
                 ),
               ),
               if (busy)
-                const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                AppSpinner(size: 20)
               else
                 AppIcon(done ? AppIcons.check : AppIcons.upload, size: 20, color: done ? p.success : p.muted),
             ],

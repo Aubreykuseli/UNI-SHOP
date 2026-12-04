@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/icons.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
@@ -79,7 +80,7 @@ class _ReportFormState extends State<_ReportForm> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.title, style: context.text.headlineSmall),
+            SheetHeading(icon: AppIcons.flag, title: widget.title),
             const SizedBox(height: Space.md),
             RadioGroupLike(
               value: _reason,

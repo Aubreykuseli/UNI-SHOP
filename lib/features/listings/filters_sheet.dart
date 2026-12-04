@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../core/di/service_locator.dart';
 import '../../core/theme/tokens.dart';
@@ -232,7 +233,7 @@ class _FiltersFormState extends State<_FiltersForm> {
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.sm, 0),
             child: Row(children: [
-              Expanded(child: Text('Filters', style: context.text.headlineSmall)),
+              Expanded(child: kIsWeb ? const Center(child: Padding(padding: EdgeInsets.only(left: 64), child: SheetHeading(icon: AppIcons.filter, title: 'Filters'))) : Text('Filters', style: context.text.headlineSmall)),
               TextButton(
                 onPressed: () => setState(() {
                   _f = ListingFilters(query: _f.query);
@@ -330,7 +331,7 @@ class _FiltersFormState extends State<_FiltersForm> {
             ),
           ),
           Container(
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
+            decoration: kIsWeb ? null : BoxDecoration(border: Border(top: BorderSide(color: p.border))),
             padding: const EdgeInsets.all(Space.lg),
             child: AppButton(label: 'Show results', onPressed: _apply),
           ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/auth/data/profile_repository.dart';
 import '../navigation/app_navigator.dart';
+import '../ui/feedback.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
@@ -42,13 +43,11 @@ class NotificationService {
       // Chat messages never raise an in-app alert. They arrive as a push (system tray) only.
       if (m.data['type'] == 'message') return;
       final n = m.notification;
-      AppNavigator.messengerKey.currentState
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text([n?.title, n?.body].whereType<String>().join(': ')),
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(label: 'Open', onPressed: () => AppNavigator.open(m.data)),
-        ));
+      showAppMessage(
+        [n?.title, n?.body].whereType<String>().join(': '),
+        actionLabel: 'Open',
+        onAction: () => AppNavigator.open(m.data),
+      );
     });
     FirebaseMessaging.onMessageOpenedApp.listen((m) => AppNavigator.open(m.data));
     FirebaseMessaging.instance.getInitialMessage().then((m) {

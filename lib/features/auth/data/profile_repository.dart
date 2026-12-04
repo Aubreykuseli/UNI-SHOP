@@ -4,7 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/storage_check.dart';
 import '../../../core/utils/errors.dart';
+import '../../../core/utils/image_pipeline.dart';
 import 'models.dart';
+import '../../../core/utils/text_case.dart';
 
 class ProfileRepository {
   ProfileRepository(this._client);
@@ -41,7 +43,7 @@ class ProfileRepository {
   }) async {
     final rows = await _client.from('profiles').update({
       'username': username.trim().toLowerCase(),
-      'full_name': fullName.trim(),
+      'full_name': properName(fullName),
       'phone': phone,
       'gender': gender.wire,
       'date_of_birth': dateOnly(dateOfBirth),
@@ -69,7 +71,7 @@ class ProfileRepository {
         await _client.storage.from('avatars').uploadBinary(
               path,
               bytes,
-              fileOptions: const FileOptions(contentType: 'image/jpeg', cacheControl: '31536000', upsert: true),
+              fileOptions: FileOptions(contentType: ImageKind.sniff(bytes).mime, cacheControl: '0', upsert: true),
             );
         await ensureServed(Uri.parse(avatarUrl(path)!), what: what, expectedBytes: bytes.length);
         return;
@@ -82,7 +84,7 @@ class ProfileRepository {
   }
 
   Future<void> uploadAvatar(Uint8List bytes) async {
-    final path = '$_uid/avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final path = '$_uid/avatar_${DateTime.now().millisecondsSinceEpoch}.${ImageKind.sniff(bytes).ext}';
     await _putVerified(path, bytes, 'profile photo');
     final rows = await _client.from('profiles').update({'avatar_path': path}).eq('id', _uid).select('id');
     if ((rows as List).isEmpty) throw const AppException('Your profile photo could not be saved. Try again.');
@@ -92,12 +94,13 @@ class ProfileRepository {
   /// profile as pending and a reviewer decides from the Supabase dashboard.
   Future<void> submitVerification({required Uint8List idImage, required Uint8List selfie}) async {
     final ts = DateTime.now().millisecondsSinceEpoch;
-    final idPath = '$_uid/id_$ts.jpg';
-    final selfiePath = '$_uid/selfie_$ts.jpg';
-    const opts = FileOptions(contentType: 'image/jpeg', cacheControl: '0', upsert: false);
+    final idKind = ImageKind.sniff(idImage);
+    final selfieKind = ImageKind.sniff(selfie);
+    final idPath = '$_uid/id_$ts.${idKind.ext}';
+    final selfiePath = '$_uid/selfie_$ts.${selfieKind.ext}';
     final storage = _client.storage.from('verification');
-    await storage.uploadBinary(idPath, idImage, fileOptions: opts);
-    await storage.uploadBinary(selfiePath, selfie, fileOptions: opts);
+    await storage.uploadBinary(idPath, idImage, fileOptions: FileOptions(contentType: idKind.mime, cacheControl: '0', upsert: false));
+    await storage.uploadBinary(selfiePath, selfie, fileOptions: FileOptions(contentType: selfieKind.mime, cacheControl: '0', upsert: false));
     await _client.from('verification_requests').insert({
       'user_id': _uid,
       'id_image_path': idPath,
@@ -158,10 +161,29 @@ class ProfileRepository {
   }
 
   Future<void> uploadCover(Uint8List bytes) async {
-    final path = '$_uid/cover_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final path = '$_uid/cover_${DateTime.now().millisecondsSinceEpoch}.${ImageKind.sniff(bytes).ext}';
     await _putVerified(path, bytes, 'cover photo');
     final rows = await _client.from('profiles').update({'cover_path': path}).eq('id', _uid).select('id');
     if ((rows as List).isEmpty) throw const AppException('Your cover photo could not be saved. Try again.');
+  }
+
+  /// Removes my profile photo: the profile shows initials again. The file is deleted from storage afterwards;
+  /// if that fails the photo is already gone from the profile, so it is not reported.
+  Future<void> removeAvatar() => _removePhoto(column: 'avatar_path', what: 'profile photo');
+
+  /// Removes my cover photo.
+  Future<void> removeCover() => _removePhoto(column: 'cover_path', what: 'cover photo');
+
+  Future<void> _removePhoto({required String column, required String what}) async {
+    final row = await _client.from('profiles').select(column).eq('id', _uid).maybeSingle();
+    final path = row?[column] as String?;
+    final rows = await _client.from('profiles').update({column: null}).eq('id', _uid).select('id');
+    if ((rows as List).isEmpty) throw AppException('Your $what could not be removed. Try again.');
+    if (path != null && path.isNotEmpty && path.startsWith('$_uid/')) {
+      try {
+        await _client.storage.from('avatars').remove([path]);
+      } catch (_) {/* the profile no longer points at it */}
+    }
   }
 
   Future<void> deleteDeviceToken(String token) async {

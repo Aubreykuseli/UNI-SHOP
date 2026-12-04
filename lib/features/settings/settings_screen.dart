@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 
 import '../../core/di/service_locator.dart';
 import '../../core/services/presence_service.dart';
@@ -30,7 +31,8 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text('Settings', style: context.text.titleLarge),
         centerTitle: false,
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: SafeArea(
         child: SingleChildScrollView(

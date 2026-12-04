@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/di/service_locator.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/ui/icons.dart';
+import '../../../core/ui/rail_arrows.dart';
 import '../../../core/ui/skeleton.dart';
 import '../../../core/utils/formatters.dart';
 import '../../auth/presentation/registration/user_avatar.dart';
@@ -27,12 +27,12 @@ class ListingCard extends StatelessWidget {
   final VoidCallback? onReturn;
 
   /// Text in a card grows with the phone's font size, but only up to this much, so cards stay compact.
-  static const maxTextScale = 1.3;
+  static const maxTextScale = kMaxTextScale;
 
-  static const _titleSize = 14.5;
+  static const _titleSize = AppType.titleS;
   static const _titleLine = 1.25;
-  static const _priceSize = 14.0;
-  static const _metaSize = 12.0;
+  static const _priceSize = AppType.titleS;
+  static const _metaSize = AppType.caption;
   static const _textLine = 1.3;
   static const _gapTitlePrice = 4.0;
   static const _gapPriceMeta = 2.0;
@@ -60,7 +60,7 @@ class ListingCard extends StatelessWidget {
     final scaler = scalerOf(context);
     final repo = locator<ListingsRepository>();
     final price = listing.price == null ? 'Price on request' : formatMwk(listing.price!);
-    final thumb = listing.thumbPaths.isNotEmpty ? listing.thumbPaths.first : (listing.imagePaths.isNotEmpty ? listing.imagePaths.first : null);
+    final thumb = listing.imagePaths.isNotEmpty ? listing.imagePaths.first : (listing.thumbPaths.isNotEmpty ? listing.thumbPaths.first : null);
     final hidden = listing.status != null && listing.status != 'active';
     final distance = listing.distanceKm == null ? null : formatDistance(listing.distanceKm! * 1000);
     final seller = listing.sellerName;
@@ -106,7 +106,7 @@ class ListingCard extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 2),
                           decoration: BoxDecoration(color: p.ink, borderRadius: Radii.rSm),
-                          child: Text(listing.status == 'sold' ? 'Sold' : listing.status == 'archived' ? 'Archived' : 'Hidden', style: context.text.labelMedium?.copyWith(color: p.bg, fontSize: 12)),
+                          child: Text(listing.status == 'sold' ? 'Sold' : listing.status == 'archived' ? 'Archived' : 'Hidden', style: context.text.labelMedium?.copyWith(color: p.bg)),
                         ),
                       ),
                     if (listing.isFavorite)
@@ -127,13 +127,13 @@ class ListingCard extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             strutStyle: strut(_titleSize, _titleLine),
-                            style: context.text.titleMedium?.copyWith(fontSize: _titleSize, height: _titleLine),
+                            style: context.text.titleSmall?.copyWith(height: _titleLine),
                           ),
                         ),
                         const SizedBox(height: _gapTitlePrice),
                         SizedBox(
                           height: _priceBox(scaler),
-                          child: Text(price, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: strut(_priceSize, _textLine), style: style(context.text.labelLarge, _priceSize, FontWeight.w700, p.link)),
+                          child: Text(price, maxLines: 1, overflow: TextOverflow.ellipsis, strutStyle: strut(_priceSize, _textLine), style: style(context.text.titleSmall, _priceSize, FontWeight.w700, p.link)),
                         ),
                         const SizedBox(height: _gapPriceMeta),
                         SizedBox(
@@ -191,15 +191,19 @@ class ListingRail extends StatelessWidget {
     final list = items;
     return SizedBox(
       height: h + Space.sm * 2,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: padding.copyWith(top: Space.sm, bottom: Space.sm),
-        itemCount: list?.length ?? placeholders,
-        separatorBuilder: (_, __) => const SizedBox(width: Space.md),
-        itemBuilder: (_, i) => SizedBox(
-          width: w,
-          height: h,
-          child: list == null ? const Skeleton() : ListingCard(listing: list[i], onReturn: onReturn),
+      child: RailArrows(
+        label: 'listings',
+        builder: (context, controller) => ListView.separated(
+          controller: controller,
+          scrollDirection: Axis.horizontal,
+          padding: padding.copyWith(top: Space.sm, bottom: Space.sm),
+          itemCount: list?.length ?? placeholders,
+          separatorBuilder: (_, __) => const SizedBox(width: Space.md),
+          itemBuilder: (_, i) => SizedBox(
+            width: w,
+            height: h,
+            child: list == null ? const Skeleton() : ListingCard(listing: list[i], onReturn: onReturn),
+          ),
         ),
       ),
     );

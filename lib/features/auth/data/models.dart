@@ -1,3 +1,5 @@
+import '../../../core/utils/text_case.dart';
+
 enum AppRole {
   buyer,
   seller;
@@ -187,7 +189,7 @@ class SellerDetails {
   final List<String> categoryIds;
 
   Map<String, dynamic> toProfileMap() => {
-        'seller_display_name': displayName.trim(),
+        'seller_display_name': properName(displayName),
         'seller_whatsapp': whatsapp,
         'seller_meeting_area': (meetingArea ?? '').trim().isEmpty ? null : meetingArea!.trim(),
         'seller_category_ids': categoryIds,

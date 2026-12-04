@@ -1,5 +1,6 @@
 .dart_tool/
-build/
+build/*
+!build/web/
 .flutter-plugins
 .flutter-plugins-dependencies
 *.iml
@@ -8,3 +9,8 @@ google-services.json
 GoogleService-Info.plist
 key.properties
 *.jks
+
+# Secrets
+scripts/secrets.env
+scripts/.secrets.final.env
+scripts/firebase-service-account.json

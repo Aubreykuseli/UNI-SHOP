@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../core/ui/web_back.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -10,6 +12,7 @@ import '../../core/ui/feedback.dart';
 import '../../core/ui/icons.dart';
 import '../../core/utils/errors.dart';
 import '../../core/ui/app_scaffold.dart';
+import '../../core/ui/app_spinner.dart';
 
 class PickedLocation {
   const PickedLocation(this.point, this.label);
@@ -98,7 +101,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     return AppScaffold(
       appBar: AppBar(
         title: Text('Choose meeting spot', style: context.text.titleLarge),
-        leading: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: AppIcon(AppIcons.arrowLeft, color: p.ink)),
+        automaticallyImplyLeading: false,
+        leading: appBarBack(context),
       ),
       body: Column(children: [
         Padding(
@@ -111,7 +115,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               hintText: 'Search a place in Malawi',
               prefixIcon: Padding(padding: const EdgeInsets.all(Space.md + 2), child: AppIcon(AppIcons.search, size: 20, color: p.muted)),
               suffixIcon: _searching
-                  ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4)))
+                  ? const Padding(padding: EdgeInsets.all(14), child: AppSpinner(size: 20))
                   : IconButton(tooltip: 'Search', onPressed: _search, icon: AppIcon(AppIcons.arrowRight, size: 20, color: p.muted)),
             ),
           ),
@@ -157,13 +161,13 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                 foregroundColor: p.ink,
                 shape: RoundedRectangleBorder(borderRadius: Radii.rMd, side: BorderSide(color: p.border)),
                 onPressed: _busy ? null : _useMyLocation,
-                child: _busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2.4)) : AppIcon(AppIcons.locate, color: p.ink),
+                child: _busy ? AppSpinner(size: AppIconSize.md) : AppIcon(AppIcons.locate, color: p.ink),
               ),
             ),
           ]),
         ),
         Container(
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: p.border))),
+          decoration: kIsWeb ? null : BoxDecoration(border: Border(top: BorderSide(color: p.border))),
           padding: const EdgeInsets.all(Space.lg),
           child: SafeArea(
             top: false,
